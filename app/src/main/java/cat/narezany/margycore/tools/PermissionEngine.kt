@@ -11,6 +11,7 @@ data class PermissionVerdict(val decision: Decision, val reason: String)
 class PermissionEngine(
     private val sandboxed: Boolean = false,
     private val trustedPatterns: Set<String> = emptySet(),
+    private val planMode: Boolean = false,
 ) {
 
     private val destructive = listOf(
@@ -41,6 +42,10 @@ class PermissionEngine(
         val raw = args.toString()
 
         val haystack = if (command.isNotBlank()) command else raw
+
+        if (planMode && !PlanPolicy.allows(tool, haystack)) {
+            return verdict(Decision.DENY, "план-режим: только чтение")
+        }
 
         // Порядок важен: разрушительное запрещаем всегда, доверенное
         // пропускаем до мягких правил, иначе подтверждённая команда спрашивает снова.
