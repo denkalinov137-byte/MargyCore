@@ -28,7 +28,7 @@ class DiffTest {
 
     @Test
     fun `stats counts added and removed lines`() {
-        assertEquals("+2 -1", Diff.stats("a\nb\nc", "a\nX\nY\nZ"))
+        assertEquals("+3 -2", Diff.stats("a\nb\nc", "a\nX\nY\nZ"))
         assertEquals("+0 -0", Diff.stats("a", "a"))
     }
 
