@@ -35,9 +35,8 @@ jobs:
 
       - name: SDK packages
         run: |
-          SDK=$SDK=/usr/local/lib/android/sdk
-          yes | $SDK/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-          $SDK/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -48,7 +47,7 @@ jobs:
         run: |
           gradle :app:testDebugUnitTest --no-daemon --console=plain > test.log 2>&1
           code=$?
-          grep -E "^e: |Unresolved reference|Type mismatch|No value passed|too many arguments|overrides nothing" test.log | head -70 | while IFS= read -r line; do printf ::error::%s\n $line; done
+          grep -E "^e: |Unresolved reference|Type mismatch|No value passed|too many arguments|overrides nothing|expects" test.log | head -70 | while IFS= read -r line; do printf ::error::%s\n $line; done
           grep -E "FAILED|tests completed|BUILD " test.log | head -40 | while IFS= read -r line; do printf ::error::%s\n $line; done
           if ls app/build/test-results/testDebugUnitTest/*.xml > /dev/null 2>&1; then
             grep -h -o "message="[^"]*" app/build/test-results/testDebugUnitTest/*.xml | head -30 | while IFS= read -r line; do printf ::error::%s\n $line; done
