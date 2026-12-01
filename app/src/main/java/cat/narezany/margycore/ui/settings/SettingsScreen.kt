@@ -1,0 +1,235 @@
+package cat.narezany.margycore.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import cat.narezany.margycore.AppContainer
+import cat.narezany.margycore.data.AppPrefs
+import cat.narezany.margycore.data.ModelEntity
+import cat.narezany.margycore.data.ProviderEntity
+import cat.narezany.margycore.data.ProviderKind
+import cat.narezany.margycore.data.Secrets
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val providers by container.db.providers().observeAll().collectAsState(initial = emptyList())
+    val role by container.prefs.role(AppPrefs.Slot.MAIN).collectAsState(initial = AppPrefs.Role(null, null))
+
+    var name by remember { mutableStateOf("") }
+    var baseUrl by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(ProviderKind.OPENAI.wire) }
+    var workspace by remember { mutableStateOf(container.defaultWorkspace().absolutePath) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Настройки", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onBack) { Text("Готово") }
+        }
+
+        if (providers.isEmpty()) {
+            Text(
+                text = "Провайдеров пока нет. Заполни форму ниже — и агент заработает.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        providers.forEach { provider ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(provider.name, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = provider.kind + "  " + provider.baseUrl,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        if (provider.id == role.providerId) {
+                            Text("основная модель", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    TextButton(onClick = {
+                        scope.launch {
+                            container.db.providers().delete(provider.id)
+                            container.secrets.remove(provider.keyAlias)
+                            container.db.models().deleteByProvider(provider.id)
+                            message = "удалён: ${provider.name}"
+                        }
+                    }) { Text("Удалить") }
+                }
+            }
+        }
+
+        Text("Новый провайдер", style = MaterialTheme.typography.titleLarge)
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Название") },
+            placeholder = { Text("например, OpenRouter") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProviderKind.entries.forEach { option ->
+                val selected = option.wire == kind
+                if (selected) {
+                    Button(onClick = { kind = option.wire }) { Text(option.wire) }
+                } else {
+                    OutlinedButton(onClick = { kind = option.wire }) { Text(option.wire) }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = baseUrl,
+            onValueChange = { baseUrl = it },
+            label = { Text("Base URL") },
+            placeholder = { Text("https://api.example.com/v1") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = model,
+            onValueChange = { model = it },
+            label = { Text("Модель") },
+            placeholder = { Text("название модели у провайдера") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = key,
+            onValueChange = { key = it },
+            label = { Text("Ключ API") },
+            placeholder = { Text("хранится в Keystore") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                scope.launch {
+                    if (name.isBlank() || baseUrl.isBlank() || model.isBlank() || key.isBlank()) {
+                        message = "заполни все поля"
+                        return@launch
+                    }
+                    val id = slug(name)
+                    val alias = Secrets("").let { "provider::$id" }
+                    container.secrets.put(alias, key)
+                    container.db.providers().upsert(
+                        ProviderEntity(
+                            id = id,
+                            name = name,
+                            kind = kind,
+                            baseUrl = baseUrl.trimEnd(39.toChar()),
+                            keyAlias = alias,
+                        ),
+                    )
+                    container.db.models().upsertAll(
+                        listOf(ModelEntity(id = "$id/$model", providerId = id, modelId = model)),
+                    )
+                    container.prefs.setRole(AppPrefs.Slot.MAIN, id, model)
+                    message = "сохранено и выбрано как основная модель"
+                }
+            }) { Text("Сохранить") }
+
+            OutlinedButton(onClick = {
+                scope.launch {
+                    val id = role.providerId
+                    if (id == null) {
+                        message = "сначала сохрани провайдера"
+                        return@launch
+                    }
+                    checking = true
+                    val entity = container.db.providers().byId(id)
+                    val provider = entity?.let { container.factory.create(it) }
+                    val models = provider?.listModels()
+                    message = when {
+                        provider == null -> "нет ключа или провайдера"
+                        models.isNullOrEmpty() -> "список моделей пуст или недоступен"
+                        else -> "доступно моделей: ${'$'}{models.size}"
+                    }
+                    checking = false
+                }
+            }) { Text(if (checking) "проверяю…" else "Проверить доступ") }
+        }
+
+        Text("Рабочая папка", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(
+            value = workspace,
+            onValueChange = { workspace = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        OutlinedButton(onClick = {
+            scope.launch {
+                container.prefs.setWorkspace(workspace)
+                message = "рабочая папка сохранена"
+            }
+        }) { Text("Сохранить папку") }
+
+        message?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+private fun slug(value: String): String =
+    value.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim(45.toChar()).ifBlank { "provider" }
