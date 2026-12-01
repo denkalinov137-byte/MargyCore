@@ -45,15 +45,18 @@ jobs:
 
       - name: Test
         run: |
+          set +e
+          set +o pipefail
           gradle :app:testDebugUnitTest --no-daemon --console=plain > test.log 2>&1
           code=$?
-          grep -E "^e: |Unresolved reference|Type mismatch|No value passed|too many arguments|overrides nothing|expects" test.log | head -70 | while IFS= read -r line; do printf ::error::%s\n $line; done
-          grep -E "FAILED|tests completed|BUILD " test.log | head -40 | while IFS= read -r line; do printf ::error::%s\n $line; done
-          if ls app/build/test-results/testDebugUnitTest/*.xml > /dev/null 2>&1; then
-            grep -h -o "message="[^"]*" app/build/test-results/testDebugUnitTest/*.xml | head -30 | while IFS= read -r line; do printf ::error::%s\n $line; done
-            grep -h -E "<failure|<error " app/build/test-results/testDebugUnitTest/*.xml | cut -c1-260 | head -30 | while IFS= read -r line; do printf ::error::%s\n $line; done
-          fi
-          tail -120 test.log
+          '$? > /dev/null
+          emit() { printf ::error::%s\n "$1"; }
+          {
+            grep -E "^e: |Unresolved reference|Type mismatch|No value passed|too many arguments|None of the following|cannot be called|is not an instance" test.log
+            sed -n "/What went wrong/,$ p" test.log
+            grep -E "FAILED|tests completed" test.log
+            tail -n 40 test.log
+          } | head -n 45 | while IFS= read -r line; do emit "$line"; done
           exit $code
 
       - name: Build
