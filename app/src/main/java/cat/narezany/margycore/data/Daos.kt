@@ -38,11 +38,23 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE sessionId = :sessionId ORDER BY id ASC")
     suspend fun list(sessionId: Long): List<MessageEntity>
 
+    @Query("SELECT * FROM messages WHERE sessionId = :sessionId AND turnId >= :turnId ORDER BY id ASC")
+    suspend fun fromTurn(sessionId: Long, turnId: Long): List<MessageEntity>
+
+    @Query("SELECT DISTINCT turnId FROM messages WHERE sessionId = :sessionId AND turnId IS NOT NULL ORDER BY turnId ASC")
+    suspend fun turnIds(sessionId: Long): List<Long>
+
     @Query("DELETE FROM messages WHERE sessionId = :sessionId")
     suspend fun clear(sessionId: Long)
 
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM messages WHERE sessionId = :sessionId AND turnId = :turnId")
+    suspend fun deleteFromTurn(sessionId: Long, turnId: Long)
+
+    @Query("DELETE FROM messages WHERE sessionId = :sessionId AND turnId >= :turnId")
+    suspend fun deleteFromTurnOnward(sessionId: Long, turnId: Long)
 }
 
 @Dao

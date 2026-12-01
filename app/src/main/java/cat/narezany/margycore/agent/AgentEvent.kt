@@ -9,7 +9,17 @@ sealed interface AgentEvent {
     data class ReasoningDelta(val text: String) : AgentEvent
     data class ToolStarted(val call: ToolCall, val risk: Risk) : AgentEvent
     data class ToolFinished(val call: ToolCall, val result: ToolResult) : AgentEvent
-    data class NeedsApproval(val call: ToolCall, val reason: String) : AgentEvent
+
+    /**
+     * preview — это читаемая суть действия (команда или путь), а не сырой JSON:
+     * человек должен понимать, что именно он разрешает.
+     */
+    data class NeedsApproval(
+        val call: ToolCall,
+        val reason: String,
+        val preview: String = "",
+    ) : AgentEvent
+
     data class Usage(val input: Int, val output: Int) : AgentEvent
     data object Done : AgentEvent
     data class Failed(val message: String) : AgentEvent

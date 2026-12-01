@@ -9,6 +9,7 @@ import cat.narezany.margycore.llm.ToolCallAccumulator
 import cat.narezany.margycore.tools.Decision
 import cat.narezany.margycore.tools.PermissionEngine
 import cat.narezany.margycore.tools.PermissionVerdict
+import cat.narezany.margycore.tools.Tool
 import cat.narezany.margycore.tools.ToolContext
 import cat.narezany.margycore.tools.ToolRegistry
 import cat.narezany.margycore.tools.ToolResult
@@ -37,6 +38,8 @@ class AgentRuntime(
     private val permissions: PermissionEngine,
     private val approval: ApprovalGate,
     private val toolContext: ToolContext,
+    private val onApproved: suspend (Tool, ToolCall) -> Unit = { _, _ -> },
+    private val maxToolChars: Int = 40_000,
 ) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -47,8 +50,6 @@ class AgentRuntime(
             add(LlmMessage(role = "user", content = request.userMessage))
         }.toMutableList()
 
-        var totalIn = 0
-        var totalOut = 0
         var consecutiveFailures = 0
 
         repeat(request.maxIterations) { iteration ->
@@ -73,8 +74,6 @@ class AgentRuntime(
                     is Chunk.Reasoning -> emit(AgentEvent.ReasoningDelta(chunk.value))
                     is Chunk.ToolCallDelta -> accumulator.accept(chunk)
                     is Chunk.Usage -> {
-                        totalIn += chunk.input
-                        totalOut += chunk.output
                         emit(AgentEvent.Usage(chunk.input, chunk.output))
                     }
 
@@ -84,7 +83,7 @@ class AgentRuntime(
             }
 
             failure?.let {
-                emit(AgentEvent.Failed("провайдер: ${it.code} ${it.body.take(600)}"))
+                emit(AgentEvent.Failed("провайдер: " + it.code + " " + it.body.take(600)))
                 return@flow
             }
 
@@ -107,7 +106,7 @@ class AgentRuntime(
                 if (tool == null) {
                     messages += LlmMessage(
                         role = "tool",
-                        content = "нет такого инструмента: ${call.name}",
+                        content = "нет такого инструмента: " + call.name,
                         toolCallId = call.id,
                     )
                     consecutiveFailures++
@@ -116,33 +115,38 @@ class AgentRuntime(
 
                 emit(AgentEvent.ToolStarted(call, tool.risk))
 
-                val verdict: PermissionVerdict = permissions.decide(tool, parse(call.argumentsJson))
+                val parsed = parse(call.argumentsJson)
+                val verdict: PermissionVerdict = permissions.decide(tool, parsed)
                 val allowed = when (verdict.decision) {
                     Decision.ALLOW -> true
+
                     Decision.DENY -> {
-                        emit(AgentEvent.ToolFinished(call, ToolResult.error("запрещено: ${verdict.reason}")))
+                        emit(AgentEvent.ToolFinished(call, ToolResult.error("запрещено: " + verdict.reason)))
                         false
                     }
 
                     Decision.ASK -> {
-                        emit(AgentEvent.NeedsApproval(call, verdict.reason))
-                        approval.ask(call, verdict.reason)
+                        emit(AgentEvent.NeedsApproval(call, verdict.reason, ToolPreview.of(call.name, parsed)))
+                        val granted = approval.ask(call, verdict.reason)
+                        if (granted) onApproved(tool, call)
+                        granted
                     }
                 }
 
                 val result = if (!allowed) {
-                    ToolResult.error("действие не разрешено: ${verdict.reason}")
+                    ToolResult.error("действие не разрешено: " + verdict.reason)
                 } else {
-                    runCatching { tool.execute(toolContext, parse(call.argumentsJson)) }
-                        .getOrElse { ToolResult.error("ошибка инструмента: ${it.message}") }
+                    runCatching { tool.execute(toolContext, parsed) }
+                        .getOrElse { ToolResult.error("ошибка инструмента: " + (it.message ?: it.toString())) }
                 }
 
-                if (result.ok) consecutiveFailures = 0 else consecutiveFailures++
+                val clamped = clamp(result)
+                if (clamped.ok) consecutiveFailures = 0 else consecutiveFailures++
 
-                emit(AgentEvent.ToolFinished(call, result))
+                emit(AgentEvent.ToolFinished(call, clamped))
                 messages += LlmMessage(
                     role = "tool",
-                    content = result.content,
+                    content = clamped.content,
                     toolCallId = call.id,
                 )
 
@@ -151,9 +155,27 @@ class AgentRuntime(
                     return@flow
                 }
             }
-        }
 
-        emit(AgentEvent.Failed("лимит итераций исчерпан (${request.maxIterations})"))
+            if (iteration == request.maxIterations - 1) {
+                emit(AgentEvent.Failed("лимит итераций исчерпан (" + request.maxIterations + ")"))
+                return@flow
+            }
+        }
+    }
+
+    /**
+     * Вывод инструмента уходит модели целиком только пока он маленький.
+     * Иначе один cat съедает весь контекст и ход разваливается.
+     */
+    private fun clamp(result: ToolResult): ToolResult {
+        if (result.content.length <= maxToolChars) return result
+        val head = result.content.take(maxToolChars / 2)
+        val tail = result.content.takeLast(maxToolChars / 4)
+        val omitted = result.content.length - head.length - tail.length
+        return result.copy(
+            content = head + "\n… пропущено " + omitted + " символов …\n" + tail,
+            truncated = true,
+        )
     }
 
     private fun parse(raw: String): JsonObject =

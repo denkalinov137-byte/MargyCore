@@ -16,11 +16,18 @@ data class ToolResult(
     }
 }
 
+/**
+ * Всё, что нужно инструменту во время работы: рабочая папка, снимки для отката,
+ * память сессии (todo, фоновые процессы, что уже читали) и канал к человеку.
+ * Последние поля со значениями по умолчанию, поэтому старые вызовы не ломаются.
+ */
 data class ToolContext(
     val workspace: java.io.File,
     val sessionId: Long,
     val sandboxed: Boolean = false,
     val recorder: CheckpointRecorder? = null,
+    val state: SessionState? = null,
+    val question: QuestionAsker? = null,
 )
 
 interface Tool {
@@ -45,5 +52,9 @@ class ToolRegistry(private val tools: List<Tool>) {
             description = it.description,
             parametersJson = it.parametersJson,
         )
+    }
+
+    companion object {
+        fun of(vararg tools: Tool): ToolRegistry = ToolRegistry(tools.toList())
     }
 }

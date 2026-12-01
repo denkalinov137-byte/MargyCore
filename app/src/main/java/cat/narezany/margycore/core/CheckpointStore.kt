@@ -53,6 +53,12 @@ class CheckpointStore(private val root: File) {
 
     data class Report(val restored: Int, val deleted: Int, val skipped: Int)
 
+    /**
+     * Ход человек видит в списке откатов, поэтому у него должно быть имя:
+     * первая фраза запроса или текст, который задал сам агент.
+     */
+    data class TurnInfo(val turnId: Long, val note: String, val files: Int, val createdAt: Long)
+
     fun open(sessionId: Long, turnId: Long, workspace: File): Recorder {
         val dir = turnDir(sessionId, turnId)
         dir.mkdirs()
@@ -68,6 +74,26 @@ class CheckpointStore(private val root: File) {
         }?.sorted() ?: emptyList()
     }
 
+    fun note(sessionId: Long, turnId: Long, text: String) {
+        val dir = turnDir(sessionId, turnId)
+        dir.mkdirs()
+        val clean = text.replace('\n', ' ').replace('\t', ' ').trim().take(160)
+        runCatching { File(dir, META).writeText(clean) }
+    }
+
+    fun turnInfos(sessionId: Long): List<TurnInfo> =
+        turns(sessionId).map { turn ->
+            val dir = turnDir(sessionId, turn)
+            val meta = File(dir, META)
+            val text = runCatching { if (meta.isFile) meta.readText().trim() else "" }.getOrDefault("")
+            TurnInfo(
+                turnId = turn,
+                note = text.ifBlank { "ход " + turn },
+                files = read(dir).size,
+                createdAt = if (dir.isDirectory) dir.lastModified() else turn,
+            )
+        }
+
     fun diff(sessionId: Long, turnId: Long, workspace: File): String {
         val dir = turnDir(sessionId, turnId)
         if (!dir.isDirectory) return "снимок не найден"
@@ -78,7 +104,7 @@ class CheckpointStore(private val root: File) {
             val current = safeFile(workspace, entry.rel) ?: continue
             if (entry.created) {
                 if (!current.isFile) {
-                    out.append("--- /dev/null\n+++ ").append(entry.rel).append("\n(файл уже удалён)\n")
+                    out.append("--- /dev/null").append("\n+++ ").append(entry.rel).append("\n(файл уже удалён)\n")
                 } else {
                     out.append(Diff.unified("/dev/null", "", entry.rel, current.readText()))
                 }
@@ -126,6 +152,24 @@ class CheckpointStore(private val root: File) {
         return Report(restored, deleted, skipped)
     }
 
+    /**
+     * Откатывает все ходы от turnId и новее: так работает rewind в чате.
+     * Идём от новых ходов к старым, иначе более поздняя копия перетрёт
+     * то состояние, к которому человек и хотел вернуться.
+     */
+    fun restoreFrom(sessionId: Long, turnId: Long, workspace: File): Report {
+        var restored = 0
+        var deleted = 0
+        var skipped = 0
+        for (turn in turns(sessionId).filter { it >= turnId }.sortedDescending()) {
+            val report = restore(sessionId, turn, workspace) ?: continue
+            restored += report.restored
+            deleted += report.deleted
+            skipped += report.skipped
+        }
+        return Report(restored, deleted, skipped)
+    }
+
     fun restoreLatest(sessionId: Long, workspace: File): Report? {
         val turn = turns(sessionId).lastOrNull() ?: return null
         return restore(sessionId, turn, workspace)
@@ -156,6 +200,7 @@ class CheckpointStore(private val root: File) {
             turnDir(sessionId, turn).deleteRecursively()
         }
     }
+
     private fun safeFile(workspace: File, rel: String): File? {
         if (rel.isBlank() || rel.contains('\t')) return null
         if (File(rel).isAbsolute) return null
@@ -194,6 +239,7 @@ class CheckpointStore(private val root: File) {
         private const val INDEX = "index.txt"
         private const val KEEP = "keep"
         private const val NEW = "new"
+        private const val META = "meta.txt"
     }
 }
 

@@ -14,14 +14,13 @@ object PlanPolicy {
         "sed", "free", "top", "lscpu", "getprop", "dumpsys",
     )
 
-    private val readOnlyGit = setOf(
-        "status", "diff", "log", "show", "branch", "blame", "describe", "rev-parse",
-        "remote", "ls-files", "tag", "shortlog", "show-current",
-    )
-
     fun allows(tool: Tool, command: String): Boolean {
         if (tool.risk == Risk.SAFE) return true
-        return tool.name == "shell" && isReadOnlyCommand(command)
+        return when (tool.name) {
+            "shell" -> isReadOnlyCommand(command)
+            "git" -> GitPolicy.isReadOnly(command)
+            else -> false
+        }
     }
 
     fun isReadOnlyCommand(command: String): Boolean {
@@ -47,7 +46,7 @@ object PlanPolicy {
         if (tokens.isEmpty()) return false
         val program = tokens.first().substringAfterLast('/')
         return when (program) {
-            "git" -> tokens.getOrNull(1) in readOnlyGit
+            "git" -> GitPolicy.isReadOnly(segment)
             "sed" -> tokens.none { it.startsWith("-i") }
             "top" -> tokens.none { it == "-b" || it.startsWith("-n") }
             in readOnly -> true

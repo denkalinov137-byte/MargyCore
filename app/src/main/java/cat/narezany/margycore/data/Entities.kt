@@ -15,7 +15,7 @@ data class SessionEntity(
 
 @Entity(
     tableName = "messages",
-    indices = [Index("sessionId")],
+    indices = [Index("sessionId"), Index("turnId")],
 )
 data class MessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -29,6 +29,11 @@ data class MessageEntity(
     val tokensIn: Int = 0,
     val tokensOut: Int = 0,
     val createdAt: Long,
+    /**
+     * Сообщения одного хода помечены одним номером: так работает откат к ходу
+     * — убираем и сообщения, и снимок файлов целиком.
+     */
+    val turnId: Long? = null,
 )
 
 @Entity(tableName = "providers")
