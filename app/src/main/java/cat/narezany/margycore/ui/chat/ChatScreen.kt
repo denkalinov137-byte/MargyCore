@@ -50,6 +50,7 @@ fun ChatScreen(
     val running by viewModel.running.collectAsState()
     val pending by viewModel.pending.collectAsState()
     val needsSetup by viewModel.needsSetup.collectAsState()
+    val plan by viewModel.planMode.collectAsState()
     val status by viewModel.status.collectAsState()
 
     var input by remember { mutableStateOf("") }
@@ -68,8 +69,13 @@ fun ChatScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("MargyCore", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onOpenSettings) { Text("Настройки") }
+                Text(if (plan) "MargyCore: план" else "MargyCore", style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(onClick = viewModel::togglePlan) {
+                        Text(if (plan) "План" else "Действие")
+                    }
+                    TextButton(onClick = onOpenSettings) { Text("Настройки") }
+                }
             }
         },
     ) { padding ->
@@ -115,7 +121,7 @@ fun ChatScreen(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Задача для агента") },
+                    placeholder = { Text(if (plan) "Опиши цель, составлю план" else "Задача для агента") },
                     maxLines = 5,
                     enabled = !running,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
