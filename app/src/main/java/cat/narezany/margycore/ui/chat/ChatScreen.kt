@@ -3,6 +3,7 @@ package cat.narezany.margycore.ui.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -143,7 +144,7 @@ fun ChatScreen(
 }
 
 @Composable
-private fun EmptyState(needsSetup: Boolean, onOpenSettings: () -> Unit) {
+private fun ColumnScope.EmptyState(needsSetup: Boolean, onOpenSettings: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
