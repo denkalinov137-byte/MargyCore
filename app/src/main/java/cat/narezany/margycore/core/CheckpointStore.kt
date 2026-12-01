@@ -56,6 +56,7 @@ class CheckpointStore(private val root: File) {
     fun open(sessionId: Long, turnId: Long, workspace: File): Recorder {
         val dir = turnDir(sessionId, turnId)
         dir.mkdirs()
+        pruneOld(sessionId)
         return Recorder(dir, workspace)
     }
 
@@ -138,8 +139,11 @@ class CheckpointStore(private val root: File) {
 
     private fun prune(dir: File?, workspace: File) {
         var current = dir ?: return
-        val stop = workspace.canonicalFile
-        while (runCatching { current.canonicalFile }.getOrNull()?.path == stop.path) {
+        val base = runCatching { workspace.canonicalFile }.getOrNull() ?: return
+        while (true) {
+            val canonical = runCatching { current.canonicalFile }.getOrNull() ?: return
+            if (canonical.path == base.path) return
+            if (!canonical.path.startsWith(base.path + File.separator)) return
             val children = current.listFiles() ?: return
             if (children.isNotEmpty()) return
             if (!current.delete()) return
@@ -147,6 +151,11 @@ class CheckpointStore(private val root: File) {
         }
     }
 
+    private fun pruneOld(sessionId: Long) {
+        for (turn in turns(sessionId).dropLast(keepTurns)) {
+            turnDir(sessionId, turn).deleteRecursively()
+        }
+    }
     private fun safeFile(workspace: File, rel: String): File? {
         if (rel.isBlank() || rel.contains('\t')) return null
         if (File(rel).isAbsolute) return null
