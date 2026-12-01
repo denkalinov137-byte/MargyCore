@@ -18,7 +18,7 @@ class TodoAskToolsTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val quote = String.fromCharCode(34)
+    private val quote = Char(34).toString()
 
     private fun json(vararg pairs: Pair<String, String>): JsonObject =
         JsonObject(pairs.associate { (key, value) -> key to JsonPrimitive(value) })

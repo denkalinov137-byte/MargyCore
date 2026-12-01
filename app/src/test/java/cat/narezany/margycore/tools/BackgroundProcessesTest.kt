@@ -16,7 +16,7 @@ class BackgroundProcessesTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val nl = String.fromCharCode(10)
+    private val nl = Char(10).toString()
 
     private fun json(vararg pairs: Pair<String, String>): JsonObject =
         JsonObject(pairs.associate { (key, value) -> key to JsonPrimitive(value) })

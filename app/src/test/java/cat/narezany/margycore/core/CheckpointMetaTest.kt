@@ -15,7 +15,7 @@ class CheckpointMetaTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val nl = String.fromCharCode(10)
+    private val nl = Char(10).toString()
 
     private fun dirs(): Pair<File, File> = temp.newFolder("cp") to temp.newFolder("ws")
 
@@ -56,7 +56,7 @@ class CheckpointMetaTest {
         store.note(7L, 1L, ("д" + nl + "л").repeat(200))
         val note = store.turnInfos(7L).first().note
         assertTrue(note, note.length <= 160)
-        assertTrue(note, !note.contains(nl))
+        assertTrue(note, note.contains(nl).not())
     }
 
     @Test
