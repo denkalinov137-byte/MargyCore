@@ -18,7 +18,6 @@ import cat.narezany.margycore.tools.Risk
 import cat.narezany.margycore.tools.ToolContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -291,7 +290,8 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
     }
 
     private fun handleCommand(input: String) {
-        val parts = input.removePrefix("/").split(Regex("\\s+"))
+        viewModelScope.launch {
+            val parts = input.removePrefix("/").split(Regex("\\s+"))
         val answer: String
         var resetSession = false
 
@@ -314,7 +314,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
 
             "undo" -> answer = runCatching {
                 val session = sessionId ?: return@runCatching "ход пока не начинался"
-                val report = app.checkpoints.restoreLatest(session, workspaceBlocking())
+                val report = app.checkpoints.restoreLatest(session, workspaceDir())
                 if (report == null) "откатывать нечего" else {
                     "откатил: восстановлено " + report.restored + ", удалено " + report.deleted +
                         ", пропущено " + report.skipped
@@ -324,7 +324,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             "diff" -> answer = runCatching {
                 val session = sessionId ?: return@runCatching "ход пока не начинался"
                 val turn = app.checkpoints.latest(session) ?: return@runCatching "снимков нет"
-                app.checkpoints.diff(session, turn, workspaceBlocking())
+                app.checkpoints.diff(session, turn, workspaceDir())
             }.getOrElse { "дифф не получился: " + (it.message ?: it.toString()) }
 
             "reset", "new" -> {
@@ -333,7 +333,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
                 answer = "новая сессия: история чистая"
             }
 
-            "status" -> answer = runBlocking { statusText() }
+            "status" -> answer = statusText()
 
             else -> answer = "не знаю команду " + input + ". Напиши /help"
         }
@@ -341,13 +341,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         _status.value = null
         if (resetSession) _messages.value = emptyList()
         append(ChatMessage(id = ids.incrementAndGet(), fromUser = false, text = answer))
-    }
-
-    private fun workspaceBlocking(): File {
-        val saved = runBlocking { app.prefs.workspace().first() }
-        val dir = if (saved.isNullOrBlank()) app.defaultWorkspace() else File(saved)
-        dir.mkdirs()
-        return dir
+        }
     }
 
     private fun systemPrompt(workspace: File, plan: Boolean): String {
