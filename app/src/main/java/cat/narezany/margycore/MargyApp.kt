@@ -16,7 +16,7 @@ import cat.narezany.margycore.tools.ToolRegistry
 import cat.narezany.margycore.tools.WriteFileTool
 import java.io.File
 
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
 
     val db: AppDatabase = AppDatabase.get(context)
     val secrets: Secrets = Secrets(context)
