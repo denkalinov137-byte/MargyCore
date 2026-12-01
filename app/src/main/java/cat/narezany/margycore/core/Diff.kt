@@ -76,12 +76,12 @@ object Diff {
         for (index in 1 until changed.size) {
             val current = changed[index]
             if (current - previous > 2 * context + 1) {
-                result.add(start..previous)
+                result.add(start..(previous + context))
                 start = current - context
             }
             previous = current
         }
-        result.add(start..previous)
+        result.add(start..(previous + context))
         return result
     }
 
