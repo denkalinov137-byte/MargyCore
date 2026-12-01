@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -28,7 +29,7 @@ class AppPrefs(private val context: Context) {
         val SWARM = booleanPreferencesKey("swarm_enabled")
         val PERMISSION_RULES = stringPreferencesKey("permission_rules")
         val CUSTOM_COMMANDS = stringPreferencesKey("custom_commands")
-        val LAST_SESSION = intPreferencesKey("last_session")
+        val LAST_SESSION = longPreferencesKey("last_session")
     }
 
     data class Role(val providerId: String?, val modelId: String?)

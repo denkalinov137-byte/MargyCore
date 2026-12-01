@@ -76,10 +76,11 @@ object Commands {
     fun isCommand(input: String): Boolean = input.trim().startsWith("/")
 
     fun expand(template: String, args: List<String>): String {
+        val dollar = Char(36).toString()
         var result = template
-        result = result.replace("$ARGUMENTS", args.joinToString(" "))
+        result = result.replace(dollar + "ARGUMENTS", args.joinToString(" "))
         for (index in 1..9) {
-            result = result.replace("$" + index, args.getOrNull(index - 1).orEmpty())
+            result = result.replace(dollar + index, args.getOrNull(index - 1).orEmpty())
         }
         return result.trim()
     }

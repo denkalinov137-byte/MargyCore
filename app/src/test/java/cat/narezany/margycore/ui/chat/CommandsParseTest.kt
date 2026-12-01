@@ -7,6 +7,8 @@ import org.junit.Test
 
 class CommandsParseTest {
 
+    private val dollar = Char(36).toString()
+
     @Test
     fun `plain text is not a command`() {
         assertNull(Commands.parse("привет"))
@@ -64,19 +66,19 @@ class CommandsParseTest {
 
     @Test
     fun `template expands arguments`() {
-        assertEquals("feat: готово", Commands.expand("$ARGUMENTS", listOf("feat:", "готово")))
-        assertEquals("first second", Commands.expand("$1 $2", listOf("first", "second")))
+        assertEquals("feat: готово", Commands.expand(dollar + "ARGUMENTS", listOf("feat:", "готово")))
+        assertEquals("first second", Commands.expand(dollar + "1 " + dollar + "2", listOf("first", "second")))
     }
 
     @Test
     fun `template with fixed text keeps the whole sentence`() {
-        val expanded = Commands.expand("собери проект $ARGUMENTS быстро", listOf("debug", "быстро"))
+        val expanded = Commands.expand("собери проект " + dollar + "ARGUMENTS быстро", listOf("debug", "быстро"))
         assertTrue(expanded, expanded.startsWith("собери проект debug"))
     }
 
     @Test
     fun `missing positional argument becomes empty`() {
-        assertEquals("a ", Commands.expand("$1 $2", listOf("a")).trim() + " ")
+        assertEquals("a ", Commands.expand(dollar + "1 " + dollar + "2", listOf("a")).trim() + " ")
     }
 
     @Test

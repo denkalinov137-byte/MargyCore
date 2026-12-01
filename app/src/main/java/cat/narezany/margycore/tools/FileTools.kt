@@ -8,7 +8,7 @@ import java.io.File
 private const val MAX_READ = 1_000_000
 private const val MAX_MATCHES = 200
 private const val MAX_SCAN_BYTES = 512_000L
-private const val NULL_CHAR = Char(0)
+private val NULL_CHAR = Char(0)
 
 private fun JsonObject.str(key: String): String? =
     this[key]?.jsonPrimitive?.contentOrNull
