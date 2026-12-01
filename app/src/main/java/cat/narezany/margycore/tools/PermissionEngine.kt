@@ -42,17 +42,19 @@ class PermissionEngine(
 
         val haystack = if (command.isNotBlank()) command else raw
 
+        // Порядок важен: разрушительное запрещаем всегда, доверенное
+        // пропускаем до мягких правил, иначе подтверждённая команда спрашивает снова.
         if (destructive.any { it.containsMatchIn(haystack) }) {
             return verdict(Decision.DENY, "разрушительная команда")
+        }
+        if (trustedPatterns.any { haystack.contains(it) }) {
+            return verdict(Decision.ALLOW, "уже подтверждалось в этой сессии")
         }
         if (remoteCode.any { it.containsMatchIn(haystack) }) {
             return verdict(Decision.ASK, "выполняет чужой код или меняет удалённый репозиторий")
         }
         if (privileged.any { it.containsMatchIn(haystack) }) {
             return verdict(Decision.ASK, "меняет систему или ставит пакеты")
-        }
-        if (trustedPatterns.any { haystack.contains(it) }) {
-            return verdict(Decision.ALLOW, "уже подтверждалось в этой сессии")
         }
 
         return when (tool.risk) {
