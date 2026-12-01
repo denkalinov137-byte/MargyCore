@@ -58,6 +58,21 @@ jobs:
           } | head -n 45 | while IFS= read -r line; do emit "$line"; done
           exit $code
 
+      - name: Report log
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -f test.log ]; then exit 0; fi
+          {
+            echo "## test.log (tail)"
+            echo ""
+            echo "```"
+            tail -n 400 test.log
+            echo "```"
+          } > report.md
+          gh api repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments -f body=@report.md > /dev/null
+
       - name: Build
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
