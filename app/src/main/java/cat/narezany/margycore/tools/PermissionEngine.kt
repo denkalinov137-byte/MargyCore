@@ -38,13 +38,16 @@ class PermissionEngine(
     )
 
     fun decide(tool: Tool, args: kotlinx.serialization.json.JsonObject): PermissionVerdict {
-        val command = args["command"]?.toString()?.trim('"') ?: ""
-        val raw = args.toString()
+        val haystack = commandOf(args).ifBlank { args.toString() }
 
-        val haystack = if (command.isNotBlank()) command else raw
-
-        if (planMode && !PlanPolicy.allows(tool, haystack)) {
-            return verdict(Decision.DENY, "план-режим: только чтение")
+        // В план-режиме нет полутонов: читаемое пропускаем молча, остальное
+        // отклоняем — спрашивать разрешение на `ls` не на что.
+        if (planMode) {
+            return if (PlanPolicy.allows(tool, haystack)) {
+                verdict(Decision.ALLOW, "план-режим: только чтение")
+            } else {
+                verdict(Decision.DENY, "план-режим: только чтение")
+            }
         }
 
         // Порядок важен: разрушительное запрещаем всегда, доверенное
@@ -69,6 +72,19 @@ class PermissionEngine(
         }
     }
 
+    /**
+     * Правила смотрим по реальной команде, а не по JSON целиком:
+     * кавычки и скобки иначе ломают разбор на сегменты.
+     */
+    private fun commandOf(args: kotlinx.serialization.json.JsonObject): String {
+        for (key in listOf("command", "cmd", "script")) {
+            val element = args[key] ?: continue
+            val text = if (element is kotlinx.serialization.json.JsonPrimitive) element.content
+            else element.toString().trim('"')
+            if (text.isNotBlank()) return text
+        }
+        return ""
+    }
     private fun verdict(base: Decision, reason: String): PermissionVerdict {
         val decision = if (sandboxed && base == Decision.ASK) Decision.DENY else base
         val note = if (decision != base) "песочница воркера: $reason" else reason
