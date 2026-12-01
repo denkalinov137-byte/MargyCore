@@ -48,13 +48,13 @@ jobs:
         run: |
           gradle :app:testDebugUnitTest --no-daemon --console=plain > test.log 2>&1
           code=$?
-          grep -E "^e: |Unresolved reference|Type mismatch|expects|No parameter value|overload" test.log | head -70 | while IFS= read -r line; do printf ::error::$s\n $line; done
-          grep -E "FAILED|tests completed|BUILD" test.log | head -40 | while IFS= read -r line; do printf ::error::$s\n $line; done
+          grep -E "^e: |Unresolved reference|Type mismatch|No value passed|too many arguments|overrides nothing" test.log | head -70 | while IFS= read -r line; do printf ::error::%s\n $line; done
+          grep -E "FAILED|tests completed|BUILD " test.log | head -40 | while IFS= read -r line; do printf ::error::%s\n $line; done
           if ls app/build/test-results/testDebugUnitTest/*.xml > /dev/null 2>&1; then
-            grep -h -o "message="[^"]*"" app/build/test-results/testDebugUnitTest/*.xml | head -30 | while IFS= read -r line; do printf ::error::$s\n $line; done
-            grep -h -E "<failure|<error " app/build/test-results/testDebugUnitTest/*.xml | cut -c1-300 | head -30 | while IFS= read -r line; do printf ::error::$s\n $line; done
+            grep -h -o "message="[^"]*" app/build/test-results/testDebugUnitTest/*.xml | head -30 | while IFS= read -r line; do printf ::error::%s\n $line; done
+            grep -h -E "<failure|<error " app/build/test-results/testDebugUnitTest/*.xml | cut -c1-260 | head -30 | while IFS= read -r line; do printf ::error::%s\n $line; done
           fi
-          tail -100 test.log
+          tail -120 test.log
           exit $code
 
       - name: Build
