@@ -62,7 +62,7 @@ class SystemProcessRunner(private val io: CoroutineDispatcher = Dispatchers.IO) 
         )
     }
 
-    private fun thread(source: java.io.InputStream, target: ByteArrayOutputStream): Thread ="
+    private fun thread(source: java.io.InputStream, target: ByteArrayOutputStream): Thread =
         Thread { runCatching { source.copyTo(target) } }
             .apply { isDaemon = true; start() }
 
