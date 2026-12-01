@@ -1,0 +1,60 @@
+package cat.narezany.margycore.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
+
+class AppPrefs(private val context: Context) {
+
+    private object Keys {
+        val MAIN_PROVIDER = stringPreferencesKey("main_provider")
+        val MAIN_MODEL = stringPreferencesKey("main_model")
+        val WORKER_PROVIDER = stringPreferencesKey("worker_provider")
+        val WORKER_MODEL = stringPreferencesKey("worker_model")
+        val REVIEWER_PROVIDER = stringPreferencesKey("reviewer_provider")
+        val REVIEWER_MODEL = stringPreferencesKey("reviewer_model")
+        val WORKSPACE = stringPreferencesKey("workspace")
+        val MAX_ITERATIONS = intPreferencesKey("max_iterations")
+        val AUTO_CONFIRM_SAFE = booleanPreferencesKey("auto_confirm_safe")
+    }
+
+    data class Role(val providerId: String?, val modelId: String?)
+
+    enum class Slot(val providerKey: Preferences.Key<String>, val modelKey: Preferences.Key<String>) {
+        MAIN(Keys.MAIN_PROVIDER, Keys.MAIN_MODEL),
+        WORKER(Keys.WORKER_PROVIDER, Keys.WORKER_MODEL),
+        REVIEWER(Keys.REVIEWER_PROVIDER, Keys.REVIEWER_MODEL),
+    }
+
+    fun role(slot: Slot): Flow<Role> = context.settingsStore.data.map { prefs ->
+        Role(prefs[slot.providerKey], prefs[slot.modelKey])
+    }
+
+    fun workspace(): Flow<String?> = context.settingsStore.data.map { it[Keys.WORKSPACE] }
+
+    fun maxIterations(): Flow<Int> = context.settingsStore.data.map { it[Keys.MAX_ITERATIONS] ?: 25 }
+
+    suspend fun setRole(slot: Slot, providerId: String, modelId: String) {
+        context.settingsStore.edit {
+            it[slot.providerKey] = providerId
+            it[slot.modelKey] = modelId
+        }
+    }
+
+    suspend fun setWorkspace(path: String) {
+        context.settingsStore.edit { it[Keys.WORKSPACE] = path }
+    }
+
+    suspend fun setMaxIterations(value: Int) {
+        context.settingsStore.edit { it[Keys.MAX_ITERATIONS] = value.coerceIn(1, 100) }
+    }
+}
