@@ -112,7 +112,7 @@ class PermissionEngine(
      * кавычки и скобки иначе ломают разбор на сегменты.
      */
     private fun commandOf(args: JsonObject): String {
-        for (key in listOf("command", "cmd", "script")) {
+        for (key in listOf("command", "cmd", "script", "path", "file_path", "file", "dir", "directory", "url", "pattern")) {
             val element = args[key] ?: continue
             val text = if (element is JsonPrimitive) element.content else element.toString().trim('"')
             if (text.isNotBlank()) return text

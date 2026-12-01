@@ -77,7 +77,7 @@ class CheckpointStore(private val root: File) {
     fun note(sessionId: Long, turnId: Long, text: String) {
         val dir = turnDir(sessionId, turnId)
         dir.mkdirs()
-        val clean = text.replace('\n', ' ').replace('\t', ' ').trim().take(160)
+        val clean = text.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").take(160)
         runCatching { File(dir, META).writeText(clean) }
     }
 

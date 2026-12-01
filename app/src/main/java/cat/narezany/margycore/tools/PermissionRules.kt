@@ -67,7 +67,7 @@ object PermissionRules {
      */
     fun decide(rules: List<PermissionRule>, tool: Tool, target: String): PermissionVerdict? {
         if (rules.isEmpty()) return null
-        val candidates = rules.filter { matchesTool(it.tool, tool.name) }
+        val candidates = rules.filter { matchesTool(it.tool, tool.name, target) }
         if (candidates.isEmpty()) return null
         for (decision in listOf(Decision.DENY, Decision.ASK, Decision.ALLOW)) {
             for (rule in candidates.filter { it.decision == decision }) {
@@ -93,8 +93,19 @@ object PermissionRules {
         return PermissionRule(decision, canonical(tool), glob.ifEmpty { null })
     }
 
-    private fun matchesTool(ruleTool: String, actual: String): Boolean =
-        ruleTool == "*" || ruleTool == canonical(actual)
+    /**
+     * Правило, написанное для git, работает и для shell: команду git человек
+     * запускает именно через shell, и спрашивать её в обход правила было бы обманом.
+     */
+    private fun matchesTool(ruleTool: String, actual: String, target: String): Boolean {
+        if (ruleTool == "*") return true
+        if (ruleTool == canonical(actual)) return true
+        if (ruleTool == "git" && canonical(actual) == "shell") {
+            val text = target.trim()
+            return text == "git" || text.startsWith("git ") || text.startsWith("git\t")
+        }
+        return false
+    }
 
     private fun matchesGlob(glob: String, target: String): Boolean {
         val text = target.trim()

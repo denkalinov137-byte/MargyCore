@@ -16,14 +16,14 @@ object GitPolicy {
     )
 
     private val network = setOf(
-        "push", "pull", "fetch", "clone", "ls-remote", "request-pull", "archive", "submodule",
+        "push", "pull", "fetch", "clone", "ls-remote", "request-pull", "archive", "submodule", "fetch-pack", "upload-pack",
     )
 
     private val write = setOf(
         "add", "am", "apply", "branch", "checkout", "clean", "commit", "gc", "init", "merge", "mv",
         "prune", "rebase", "reset", "restore", "revert", "rm", "stash", "switch", "tag", "worktree",
         "bisect", "cherry-pick", "replace", "update-index", "update-ref", "symbolic-ref",
-        "filter-branch", "notes", "remote", "maintenance", "write-tree",
+        "filter-branch", "notes", "remote", "maintenance", "write-tree", "config", "ls-remote", "stripspace",
     )
 
     private val globalWithArgument = setOf("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path")

@@ -90,7 +90,9 @@ class GrepModesTest {
         val root = workspace()
         File(root, "bin.dat").writeBytes(byteArrayOf(0, 1, 2, 0, 97, 0))
         val result = run(root, "query" to "alpha")
-        assertTrue(result.content, result.content.contains("(ничего не найдено)"))
+        assertTrue(result.content, result.content.contains("src/Alpha.kt"))
+        assertTrue(result.content, !result.content.contains("bin.dat"))
+    }
     }
 
     @Test
