@@ -14,9 +14,11 @@ import cat.narezany.margycore.llm.LlmMessage
 import cat.narezany.margycore.llm.LlmProvider
 import cat.narezany.margycore.llm.ToolCall
 import cat.narezany.margycore.tools.PermissionEngine
+import cat.narezany.margycore.tools.Risk
 import cat.narezany.margycore.tools.ToolContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +47,9 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
     private val _needsSetup = MutableStateFlow(false)
     val needsSetup: StateFlow<Boolean> = _needsSetup.asStateFlow()
 
+    private val _planMode = MutableStateFlow(false)
+    val planMode: StateFlow<Boolean> = _planMode.asStateFlow()
+
     private var sessionId: Long? = null
     private var job: Job? = null
     private val trusted = mutableSetOf<String>()
@@ -52,6 +57,15 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
 
     init {
         refreshSetup()
+    }
+
+    fun togglePlan() {
+        _planMode.value = !_planMode.value
+        _status.value = if (_planMode.value) {
+            "план-режим: агент читает и предлагает, файлы не трогает"
+        } else {
+            null
+        }
     }
 
     fun refreshSetup() {
@@ -63,6 +77,10 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _running.value) return
+        if (trimmed.startsWith("/")) {
+            handleCommand(trimmed)
+            return
+        }
 
         viewModelScope.launch {
             val provider = resolveProvider()
@@ -101,11 +119,20 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             _running.value = true
             _status.value = null
 
+            val plan = _planMode.value
+            val recorder = app.checkpoints.open(session, System.currentTimeMillis(), workspace)
             val runtime = AgentRuntime(
-                registry = app.registry,
-                permissions = PermissionEngine(trustedPatterns = trusted.toSet()),
+                registry = app.registry.filtered { tool -> !plan || tool.risk == Risk.SAFE || tool.name == "shell" },
+                permissions = PermissionEngine(
+                    trustedPatterns = trusted.toSet(),
+                    planMode = plan,
+                ),
                 approval = ApprovalGate { call, reason -> ask(call, reason) },
-                toolContext = ToolContext(workspace = workspace, sessionId = session),
+                toolContext = ToolContext(
+                    workspace = workspace,
+                    sessionId = session,
+                    recorder = recorder,
+                ),
             )
 
             val builder = StringBuilder()
@@ -117,7 +144,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
                     TurnRequest(
                         provider = provider.first,
                         model = provider.second,
-                        system = systemPrompt(workspace),
+                        system = systemPrompt(workspace, plan),
                         history = history,
                         userMessage = trimmed,
                         maxIterations = app.prefs.maxIterations().first(),
@@ -242,7 +269,88 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         return created
     }
 
-    private fun systemPrompt(workspace: File): String {
+    private suspend fun statusText(): String {
+        val role = app.prefs.role(AppPrefs.Slot.MAIN).first()
+        val workspace = app.prefs.workspace().first() ?: app.defaultWorkspace().absolutePath
+        return buildString {
+            appendLine("модель: " + (role.modelId ?: "не выбрана"))
+            appendLine("провайдер: " + (role.providerId ?: "не выбран"))
+            appendLine("режим: " + if (_planMode.value) "план (только чтение)" else "действие")
+            append("рабочая папка: " + workspace)
+        }
+    }
+
+    private fun helpText(): String = buildString {
+        appendLine("Команды:")
+        appendLine("/plan [on|off] - только читать и предлагать")
+        appendLine("/diff - что агент менял в последнем ходе")
+        appendLine("/undo - откатить последний ход")
+        appendLine("/status - модель, режим, рабочая папка")
+        appendLine("/reset - новая сессия")
+        append("/help - эта справка")
+    }
+
+    private fun handleCommand(input: String) {
+        val parts = input.removePrefix("/").split(Regex("\\s+"))
+        val answer: String
+        var resetSession = false
+
+        when (parts.firstOrNull()?.lowercase()) {
+            "help", "?" -> answer = helpText()
+
+            "plan" -> {
+                val wanted = parts.getOrNull(1)?.lowercase()
+                _planMode.value = when (wanted) {
+                    "on", "вкл", "включить" -> true
+                    "off", "выкл", "выключить" -> false
+                    else -> !_planMode.value
+                }
+                answer = if (_planMode.value) {
+                    "План-режим включён: читаю, но ничего не меняю."
+                } else {
+                    "План-режим выключен: работаю с файлами и командами."
+                }
+            }
+
+            "undo" -> answer = runCatching {
+                val session = sessionId ?: return@runCatching "ход пока не начинался"
+                val report = app.checkpoints.restoreLatest(session, workspaceBlocking())
+                if (report == null) "откатывать нечего" else {
+                    "откатил: восстановлено " + report.restored + ", удалено " + report.deleted +
+                        ", пропущено " + report.skipped
+                }
+            }.getOrElse { "откат не удался: " + (it.message ?: it.toString()) }
+
+            "diff" -> answer = runCatching {
+                val session = sessionId ?: return@runCatching "ход пока не начинался"
+                val turn = app.checkpoints.latest(session) ?: return@runCatching "снимков нет"
+                app.checkpoints.diff(session, turn, workspaceBlocking())
+            }.getOrElse { "дифф не получился: " + (it.message ?: it.toString()) }
+
+            "reset", "new" -> {
+                sessionId = null
+                resetSession = true
+                answer = "новая сессия: история чистая"
+            }
+
+            "status" -> answer = runBlocking { statusText() }
+
+            else -> answer = "не знаю команду " + input + ". Напиши /help"
+        }
+
+        _status.value = null
+        if (resetSession) _messages.value = emptyList()
+        append(ChatMessage(id = ids.incrementAndGet(), fromUser = false, text = answer))
+    }
+
+    private fun workspaceBlocking(): File {
+        val saved = runBlocking { app.prefs.workspace().first() }
+        val dir = if (saved.isNullOrBlank()) app.defaultWorkspace() else File(saved)
+        dir.mkdirs()
+        return dir
+    }
+
+    private fun systemPrompt(workspace: File, plan: Boolean): String {
         val agents = File(workspace, "AGENTS.md")
         val projectRules = if (agents.isFile) agents.readText().take(4000) else ""
         return buildString {
@@ -250,7 +358,11 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             appendLine("Рабочая папка: ${workspace.absolutePath}")
             appendLine("Действуй, а не рассуждай: читай файлы, правь точечно, проверяй результат.")
             appendLine("Правки делай через edit_file, чтобы не терять остальной файл.")
-            appendLine("Если задача большая — сначала короткий план, потом шаги.")
+            appendLine("Проверяй результат командами: то, что не проверено, считается не сделанным.")
+            if (plan) {
+                appendLine("Сейчас план-режим: файлы менять нельзя, команды на запись тоже.")
+                appendLine("Исследуй проект и верни план: что менять, в каких файлах, чем проверить.")
+            }
             if (projectRules.isNotBlank()) {
                 appendLine()
                 appendLine("Правила проекта из AGENTS.md:")
