@@ -183,6 +183,7 @@ class WriteFileTool : Tool {
         }
         file.parentFile?.mkdirs()
         val existed = file.exists()
+        ctx.recorder?.capture(file)
         file.writeText(content)
         val lines = content.count { it == '\n' } + 1
         return ToolResult.ok("${if (existed) "перезаписан" else "создан"} $path, строк: $lines")
@@ -218,6 +219,7 @@ class EditFileTool : Tool {
         val occurrences = Regex(Regex.escape(old)).findAll(text).count()
         if (occurrences == 0) return ToolResult.error("фрагмент не найден в $path")
         if (occurrences > 1) return ToolResult.error("фрагмент встречается $occurrences раз, нужен уникальный")
+        ctx.recorder?.capture(file)
         file.writeText(text.replace(old, new))
         return ToolResult.ok("изменён $path")
     }
