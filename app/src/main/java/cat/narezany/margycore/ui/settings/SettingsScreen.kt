@@ -34,7 +34,6 @@ import cat.narezany.margycore.data.AppPrefs
 import cat.narezany.margycore.data.ModelEntity
 import cat.narezany.margycore.data.ProviderEntity
 import cat.narezany.margycore.data.ProviderKind
-import cat.narezany.margycore.data.Secrets
 import kotlinx.coroutines.launch
 
 @Composable
@@ -166,14 +165,14 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                         return@launch
                     }
                     val id = slug(name)
-                    val alias = Secrets("").let { "provider::$id" }
+                    val alias = "provider::$id"
                     container.secrets.put(alias, key)
                     container.db.providers().upsert(
                         ProviderEntity(
                             id = id,
                             name = name,
                             kind = kind,
-                            baseUrl = baseUrl.trimEnd(39.toChar()),
+                            baseUrl = baseUrl.trimEnd('/'),
                             keyAlias = alias,
                         ),
                     )
@@ -232,4 +231,4 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
 }
 
 private fun slug(value: String): String =
-    value.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim(45.toChar()).ifBlank { "provider" }
+    value.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "provider" }
