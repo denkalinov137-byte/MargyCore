@@ -65,7 +65,6 @@ object Diff {
 
     private fun tooBig(oldPath: String, newPath: String): String =
         "--- " + oldPath + "\n" + "+++ " + newPath + "\n(файл слишком большой для точного диффа)\n"
-        "--- " + oldPath + "\n" + "+++ " + newPath + "\n(файл слишком большой для точного диффа)\n"
 
     private fun lines(text: String): List<String> =
         if (text.isEmpty()) emptyList() else text.split('\n')
