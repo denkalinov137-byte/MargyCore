@@ -156,8 +156,8 @@ class AnthropicProvider(
                 if (block?.get("type").asStr() == "tool_use") {
                     out += Chunk.ToolCallDelta(
                         index = index,
-                        id = block["id"].asStr(),
-                        name = block["name"].asStr(),
+                        id = block?.get("id").asStr(),
+                        name = block?.get("name").asStr(),
                         args = null,
                     )
                 }
@@ -167,11 +167,11 @@ class AnthropicProvider(
                 val index = root["index"].asInt() ?: 0
                 val delta = root["delta"].asObj()
                 when (delta?.get("type").asStr()) {
-                    "text_delta" -> delta["text"].asStr()
+                    "text_delta" -> delta?.get("text").asStr()
                         ?.takeIf { it.isNotEmpty() }
                         ?.let { out += Chunk.Text(it) }
 
-                    "thinking_delta" -> delta["thinking"].asStr()
+                    "thinking_delta" -> delta?.get("thinking").asStr()
                         ?.takeIf { it.isNotEmpty() }
                         ?.let { out += Chunk.Reasoning(it) }
 
@@ -179,7 +179,7 @@ class AnthropicProvider(
                         index = index,
                         id = null,
                         name = null,
-                        args = delta["partial_json"].asStr(),
+                        args = delta?.get("partial_json").asStr(),
                     )
                 }
             }
