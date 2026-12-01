@@ -102,8 +102,10 @@ internal object ChatText {
 
     fun digest(rows: List<Pair<String, String>>): String = buildString {
         appendLine("История сжата: " + rows.size + " ранних сообщений свёрнуто в этот абзац.")
+        val space = " ".toString()
+        val nl = Char(10).toString()
         rows.forEach { row ->
-            appendLine("- " + row.first + ": " + row.second.replace(Char(10), " ").take(160))
+            appendLine("- " + row.first + ": " + row.second.replace(nl, space).take(160))
         }
     }
 }
