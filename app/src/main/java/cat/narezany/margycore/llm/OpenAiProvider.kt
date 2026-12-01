@@ -135,7 +135,7 @@ class OpenAiProvider(
                             put("parameters", json.parseToJsonElement(tool.parametersJson))
                         })
                     })
-                })
+                }
             }
         }
     }.toString()
