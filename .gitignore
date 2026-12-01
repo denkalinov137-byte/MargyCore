@@ -1,0 +1,9 @@
+.token
+.gh_token
+*.keystore
+*.jks
+local.properties
+.gradle/
+build/
+.idea/
+.DS_Store
