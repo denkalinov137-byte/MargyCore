@@ -93,7 +93,6 @@ class GrepModesTest {
         assertTrue(result.content, result.content.contains("src/Alpha.kt"))
         assertTrue(result.content, !result.content.contains("bin.dat"))
     }
-    }
 
     @Test
     fun `missing query is an error`() {

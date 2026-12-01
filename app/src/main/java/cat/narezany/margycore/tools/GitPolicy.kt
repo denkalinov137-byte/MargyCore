@@ -23,7 +23,7 @@ object GitPolicy {
         "add", "am", "apply", "branch", "checkout", "clean", "commit", "gc", "init", "merge", "mv",
         "prune", "rebase", "reset", "restore", "revert", "rm", "stash", "switch", "tag", "worktree",
         "bisect", "cherry-pick", "replace", "update-index", "update-ref", "symbolic-ref",
-        "filter-branch", "notes", "remote", "maintenance", "write-tree", "config", "ls-remote", "stripspace",
+        "filter-branch", "notes", "remote", "maintenance", "write-tree", "config", "ls-remote",
     )
 
     private val globalWithArgument = setOf("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path")
