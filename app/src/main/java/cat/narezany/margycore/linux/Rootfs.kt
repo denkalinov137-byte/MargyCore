@@ -1,0 +1,255 @@
+package cat.narezany.margycore.linux
+
+import cat.narezany.margycore.tools.ProotLauncher
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Debian живёт в приватной папке приложения: rootfs это обычный tar.gz,
+ * который мы сами распаковываем. Никакого root и никаких внешних программ
+ * для распаковки не нужно — только GZIP и разбор tar-заголовков.
+ */
+
+fun sha256Hex(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    FileInputStream(file).use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return digest.digest().joinToString("") { byte -> ((byte.toInt() and 255) + 256).toString(16).substring(1) }
+}
+
+data class UnpackReport(val files: Int, val dirs: Int, val skipped: Int)
+
+/**
+ * Минимальный читатель tar.gz: обычные файлы, каталоги и симлинки.
+ * Пути вида ../evil и /absolute выкидываем: архиву нельзя верить на слово.
+ */
+object TarGz {
+
+    private const val BLOCK = 512
+
+    fun unpack(archive: File, target: File): UnpackReport {
+        deleteRecursively(target)
+        target.mkdirs()
+        var files = 0
+        var dirs = 0
+        var skipped = 0
+        val input = GZIPInputStream(FileInputStream(archive))
+        input.use { stream ->
+            val header = ByteArray(BLOCK)
+            var pendingName: String? = null
+            while (true) {
+                if (!readFully(stream, header)) break
+                if (header.all { byte -> byte == 0.toByte() }) break
+                val rawName = pendingName ?: text(header, 0, 100)
+                pendingName = null
+                val size = octal(header, 124, 12)
+                val type = header[156].toInt().toChar()
+                if (type == 'L') {
+                    val payload = ByteArray(size.toInt())
+                    if (!readFully(stream, payload)) break
+                    skip(stream, pad(size) - size)
+                    pendingName = String(payload).trim('\u0000')
+                    continue
+                }
+                val relative = safePath(rawName)
+                if (relative == null) {
+                    skip(stream, pad(size))
+                    skipped += 1
+                    continue
+                }
+                val output = File(target, relative)
+                when (type) {
+                    '5' -> {
+                        output.mkdirs()
+                        dirs += 1
+                    }
+                    '2' -> {
+                        val payload = ByteArray(size.toInt().coerceAtMost(4096))
+                        if (!readFully(stream, payload)) break
+                        skip(stream, pad(size) - size)
+                        val link = String(payload).trim('\u0000')
+                        val made = runCatching {
+                            output.parentFile?.mkdirs()
+                            java.nio.file.Files.createSymbolicLink(output.toPath(), java.nio.file.Paths.get(link))
+                        }.isSuccess
+                        if (made) files += 1 else skipped += 1
+                    }
+                    'L' -> Unit
+                    else -> {
+                        output.parentFile?.mkdirs()
+                        FileOutputStream(output).use { out ->
+                            val buffer = ByteArray(64 * 1024)
+                            var left = size
+                            while (left > 0) {
+                                val chunk = if (left < buffer.size) left.toInt() else buffer.size
+                                val read = stream.read(buffer, 0, chunk)
+                                if (read < 0) break
+                                out.write(buffer, 0, read)
+                                left -= read
+                            }
+                        }
+                        skip(stream, pad(size) - size)
+                        if (size > 0 || type == '0' || type == '\u0000') files += 1 else skipped += 1
+                    }
+                }
+            }
+        }
+        return UnpackReport(files, dirs, skipped)
+    }
+
+    private fun readFully(stream: InputStream, buffer: ByteArray): Boolean {
+        var offset = 0
+        while (offset < buffer.size) {
+            val read = stream.read(buffer, offset, buffer.size - offset)
+            if (read < 0) return offset > 0
+            offset += read
+        }
+        return true
+    }
+
+    private fun skip(stream: InputStream, bytes: Long) {
+        var left = bytes
+        val buffer = ByteArray(8 * 1024)
+        while (left > 0) {
+            val chunk = if (left < buffer.size) left.toInt() else buffer.size
+            val read = stream.read(buffer, 0, chunk)
+            if (read < 0) return
+            left -= read
+        }
+    }
+
+    private fun pad(size: Long): Long {
+        val rest = size % BLOCK
+        return if (rest == 0L) size else size + (BLOCK - rest)
+    }
+
+    private fun text(header: ByteArray, from: Int, length: Int): String {
+        var end = from
+        val limit = from + length
+        while (end < limit && header[end] != 0.toByte()) end += 1
+        return String(header, from, end - from, Charsets.UTF_8).trim()
+    }
+
+    private fun octal(header: ByteArray, from: Int, length: Int): Long {
+        val digits = text(header, from, length).filter { char -> char in '0'..'7' }
+        if (digits.isEmpty()) return 0L
+        return digits.toLong(8)
+    }
+
+    private fun safePath(raw: String): String? {
+        val name = raw.trim().replace('\\', '/').removePrefix("./")
+        if (name.isEmpty()) return null
+        if (name.startsWith("/")) return null
+        val segments = name.split("/").filter { part -> part.isNotEmpty() }
+        if (segments.isEmpty()) return null
+        if (segments.any { part -> part == ".." }) return null
+        return segments.joinToString("/")
+    }
+
+    private fun deleteRecursively(dir: File) {
+        val children = dir.listFiles() ?: return
+        for (child in children) {
+            if (child.isDirectory) deleteRecursively(child) else child.delete()
+        }
+        dir.delete()
+    }
+}
+
+interface Downloader {
+    suspend fun download(url: String, target: File): Boolean
+}
+
+class HttpDownloader(private val io: CoroutineDispatcher = Dispatchers.IO) : Downloader {
+
+    override suspend fun download(url: String, target: File): Boolean = withContext(io) {
+        runCatching {
+            val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 120_000
+            connection.instanceFollowRedirects = true
+            target.parentFile?.mkdirs()
+            connection.inputStream.use { source ->
+                FileOutputStream(target).use { out -> source.copyTo(out) }
+            }
+            val code = connection.responseCode
+            connection.disconnect()
+            code in 200..299 && target.isFile && target.length() > 0
+        }.getOrElse {
+            target.delete()
+            false
+        }
+    }
+}
+
+/**
+ * Установка Debian-rootfs: скачать, проверить sha256, распаковать в чистую папку.
+ * Провалившийся вариант не оставляет половин: распаковка идёт в staging и
+ * только потом становится rootfs.
+ */
+class RootfsManager(
+    private val baseDir: File,
+    private val downloader: Downloader,
+) {
+
+    val rootfs: File get() = File(baseDir, "rootfs")
+    val loader: File get() = File(baseDir, "bin/libproot")
+
+    fun isInstalled(): Boolean = File(rootfs, "bin/sh").isFile
+
+    fun statusText(): String =
+        if (isInstalled()) "Debian установлен: " + rootfs.absolutePath else "Debian ещё не скачан" + Char(40) + "вес около 90 МБ" + Char(41)
+
+    fun prootLauncher(): ProotLauncher? {
+        if (!isInstalled() || !loader.isFile) return null
+        return ProotLauncher(loader, rootfs)
+    }
+
+    suspend fun install(url: String, expectedSha256: String = ""): String {
+        baseDir.mkdirs()
+        val archive = File(baseDir, "rootfs.tgz")
+        val expected = expectedSha256.trim().lowercase()
+        val cached = archive.isFile && (expected.isEmpty() || sha256Hex(archive) == expected)
+        if (!cached) {
+            archive.delete()
+            if (!downloader.download(url, archive)) return "скачать не вышло: " + url
+            if (expected.isNotEmpty() && sha256Hex(archive) != expected) {
+                archive.delete()
+                return "контрольная сумма не совпала: архив повреждён или подменён"
+            }
+        }
+        val staging = File(baseDir, "rootfs.new")
+        val report = runCatching { TarGz.unpack(archive, staging) }
+            .getOrElse { return "распаковка не удалась: " + (it.message ?: it.toString()) }
+        deleteRecursively(rootfs)
+        if (!staging.renameTo(rootfs)) return "не удалось подготовить папку rootfs"
+        archive.delete()
+        return "Debian установлен: файлов " + report.files + ", папок " + report.dirs + ", пропущено " + report.skipped
+    }
+
+    fun uninstall() {
+        deleteRecursively(rootfs)
+        File(baseDir, "rootfs.tgz").delete()
+        File(baseDir, "rootfs.new").let { deleteRecursively(it) }
+    }
+
+    private fun deleteRecursively(dir: File) {
+        val children = dir.listFiles() ?: return
+        for (child in children) {
+            if (child.isDirectory) deleteRecursively(child) else child.delete()
+        }
+        dir.delete()
+    }
+}
