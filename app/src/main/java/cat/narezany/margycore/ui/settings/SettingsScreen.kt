@@ -59,6 +59,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     var linuxBusy by remember { mutableStateOf(false) }
     val maxTokens by container.prefs.maxTokens().collectAsState(initial = 0)
     var budgetInput by remember(maxTokens) { mutableStateOf(if (maxTokens > 0) maxTokens.toString() else "") }
+    val mcpSaved by container.prefs.mcpServers().collectAsState(initial = "")
+    var mcpInput by remember(mcpSaved) { mutableStateOf(mcpSaved) }
 
     Column(
         modifier = Modifier
@@ -243,6 +245,26 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 message = if (value > 0) "лимит токенов: " + value else "лимит токенов снят"
             }
         }) { Text("Сохранить лимит") }
+
+        Text("MCP-серверы", style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = "построчно: имя | url | токен",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = mcpInput,
+            onValueChange = { mcpInput = it },
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 6,
+            placeholder = { Text("docs | https://mcp.example.com/rpc") },
+        )
+        OutlinedButton(onClick = {
+            scope.launch {
+                container.prefs.setMcpServers(mcpInput)
+                message = "серверы MCP сохранены"
+            }
+        }) { Text("Сохранить MCP") }
 
         Text("Linux (Debian)", style = MaterialTheme.typography.titleLarge)
         Text(

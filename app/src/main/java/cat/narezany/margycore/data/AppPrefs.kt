@@ -34,6 +34,7 @@ class AppPrefs(private val context: Context) {
         val LINUX_URL = stringPreferencesKey("linux_url")
         val LINUX_SHA = stringPreferencesKey("linux_sha")
         val MAX_TOKENS = intPreferencesKey("max_tokens")
+        val MCP_SERVERS = stringPreferencesKey("mcp_servers")
     }
 
     data class Role(val providerId: String?, val modelId: String?)
@@ -75,6 +76,9 @@ class AppPrefs(private val context: Context) {
 
     /** Лимит токенов на одну сессию: 0 значит без лимита. */
     fun maxTokens(): Flow<Int> = context.settingsStore.data.map { it[Keys.MAX_TOKENS] ?: 0 }
+
+    /** MCP-серверы: строки вида имя | url | токен. */
+    fun mcpServers(): Flow<String> = context.settingsStore.data.map { it[Keys.MCP_SERVERS].orEmpty() }
 
     suspend fun setRole(slot: Slot, providerId: String, modelId: String) {
         context.settingsStore.edit {
@@ -125,5 +129,9 @@ class AppPrefs(private val context: Context) {
 
     suspend fun setMaxTokens(value: Int) {
         context.settingsStore.edit { it[Keys.MAX_TOKENS] = value.coerceIn(0, 10_000_000) }
+    }
+
+    suspend fun setMcpServers(text: String) {
+        context.settingsStore.edit { it[Keys.MCP_SERVERS] = text }
     }
 }
