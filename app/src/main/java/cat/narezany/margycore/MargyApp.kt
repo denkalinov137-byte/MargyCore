@@ -23,6 +23,7 @@ import cat.narezany.margycore.tools.GlobTool
 import cat.narezany.margycore.tools.GrepTool
 import cat.narezany.margycore.tools.HttpFetchTool
 import cat.narezany.margycore.tools.ListDirTool
+import cat.narezany.margycore.tools.PatchTool
 import cat.narezany.margycore.tools.PermissionEngine
 import cat.narezany.margycore.tools.ReadFileTool
 import cat.narezany.margycore.tools.RenderUiTool
@@ -76,6 +77,7 @@ class AppContainer(private val context: Context) {
         GrepTool(),
         WriteFileTool(),
         EditFileTool(),
+        PatchTool(),
         HttpFetchTool(),
         ShellTool(launcher = shellLauncher),
         GitTool(),
@@ -204,6 +206,7 @@ class AppContainer(private val context: Context) {
         appendLine("Ты MargyCore worker — отдельный агент внутри песочницы.")
         appendLine("Рабочая папка: " + workspace.absolutePath)
         appendLine("Тебе доступно только чтение: исследуй проект и верни плотный вывод без воды.")
+        appendLine("Если предлагаешь правку, дай унифицированный дифф: заголовки @@ -a,b +c,d @@, строки с пробелом, минусом и плюсом.")
         if (role == "reviewer") {
             appendLine("Роль проверителя: ищи ошибки, риски и места, где код сломается.")
         }
