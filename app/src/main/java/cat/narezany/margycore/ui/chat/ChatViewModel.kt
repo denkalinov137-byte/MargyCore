@@ -68,6 +68,8 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
     val card: StateFlow<String?> = _card.asStateFlow()
     private val _turns = MutableStateFlow<List<TurnRow>>(emptyList())
     val turns: StateFlow<List<TurnRow>> = _turns.asStateFlow()
+    private val _sessions = MutableStateFlow<List<SessionRow>>(emptyList())
+    val sessions: StateFlow<List<SessionRow>> = _sessions.asStateFlow()
     private val _queue = MutableStateFlow<List<QueuedMessage>>(emptyList())
     val queue: StateFlow<List<QueuedMessage>> = _queue.asStateFlow()
     private val _chips = MutableStateFlow(StatusChips("модель не выбрана", "папка не выбрана", false, false, 25))
@@ -87,12 +89,23 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
 
     init {
         refreshSetup()
+        loadSessions()
         viewModelScope.launch {
             _swarm.value = app.prefs.swarmEnabled().first()
             val savedLinux = app.prefs.linuxEnabled().first()
             _linux.value = savedLinux
             app.linuxOn = savedLinux
             refreshChips()
+        }
+    }
+
+    /** Список сессий: прошлые разговоры можно открыть и продолжить. */
+    fun loadSessions() {
+        viewModelScope.launch {
+            val rows = app.db.sessions().observeAll().first()
+            _sessions.value = rows.map { row ->
+                SessionRow(id = row.id, title = row.title, workspace = row.workspacePath, updatedAt = row.updatedAt)
+            }
         }
     }
 
@@ -283,6 +296,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         _card.value = null
         _turns.value = emptyList()
         _queue.value = emptyList()
+        loadSessions()
     }
 
     fun openSession(id: Long) {
@@ -303,6 +317,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             }
             app.prefs.setLastSession(id)
             syncSessionUi(id)
+            loadSessions()
             _status.value = "открыл сессию: " + entity.title
         }
     }
@@ -326,6 +341,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             }
             sessionId = created
             app.prefs.setLastSession(created)
+            loadSessions()
             _status.value = "сделал копию сессии и продолжил в ней"
         }
     }
@@ -335,6 +351,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             if (sessionId == id) startNewSession()
             app.releaseSession(id)
             app.db.sessions().delete(id)
+            loadSessions()
             _status.value = "удалил сессию"
         }
     }

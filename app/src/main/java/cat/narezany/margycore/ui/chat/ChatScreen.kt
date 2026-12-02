@@ -70,9 +70,11 @@ fun ChatScreen(
     val queue by viewModel.queue.collectAsState()
     val chips by viewModel.chips.collectAsState()
     val question by viewModel.question.collectAsState()
+    val sessions by viewModel.sessions.collectAsState()
 
     var input by remember { mutableStateOf("") }
     var showTurns by remember { mutableStateOf(false) }
+    var showSessions by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size, running) {
@@ -162,6 +164,17 @@ fun ChatScreen(
     if (showTurns) {
         TurnsDialog(turns = turns, onRewind = { id -> viewModel.rewind(id) }, onDismiss = { showTurns = false })
     }
+    if (showSessions) {
+        SessionsDialog(
+            sessions = sessions,
+            onOpen = { id ->
+                viewModel.openSession(id)
+                showSessions = false
+            },
+            onDelete = { id -> viewModel.deleteSession(id) },
+            onDismiss = { showSessions = false },
+        )
+    }
     if (showMore) {
         MoreDialog(
             workspace = chips.workspace,
@@ -177,6 +190,7 @@ fun ChatScreen(
                     "rules" -> viewModel.send("/rules")
                     "help" -> viewModel.send("/help")
                     "stop" -> viewModel.stopBackground()
+                    "sessions" -> showSessions = true
                     "linux-toggle" -> viewModel.toggleLinux()
                     "linux-install" -> viewModel.installLinux()
                     "linux-uninstall" -> viewModel.uninstallLinux()
@@ -456,6 +470,40 @@ private fun TurnsDialog(turns: List<TurnRow>, onRewind: (Long) -> Unit, onDismis
 }
 
 @Composable
+private fun SessionsDialog(
+    sessions: List<SessionRow>,
+    onOpen: (Long) -> Unit,
+    onDelete: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Сессии") },
+        text = {
+            if (sessions.isEmpty()) {
+                Text("сессий пока нет")
+            } else {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    sessions.forEach { row ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = row.title,
+                                maxLines = 2,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = { onOpen(row.id) }) { Text("открыть") }
+                            TextButton(onClick = { onDelete(row.id) }) { Text("убрать") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = onDismiss) { Text("Закрыть") } },
+    )
+}
+
+@Composable
 private fun MoreDialog(
     workspace: String,
     onDismiss: () -> Unit,
@@ -469,6 +517,7 @@ private fun MoreDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 MenuRow("ходы и откат", onAction = { onAction("turns") })
+                MenuRow("сессии", onAction = { onAction("sessions") })
                 MenuRow("новый чат", onAction = { onAction("new") })
                 MenuRow("копия этого чата", onAction = { onAction("fork") })
                 MenuRow("сохранить разговор в файл", onAction = { onAction("export") })

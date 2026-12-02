@@ -55,6 +55,9 @@ data class TurnRow(val turnId: Long, val note: String, val files: Int, val creat
 
 data class QueuedMessage(val id: Long, val text: String)
 
+/** Строка списка сессий: прошлые разговоры можно открыть и продолжить. */
+data class SessionRow(val id: Long, val title: String, val workspace: String, val updatedAt: Long)
+
 data class StatusChips(
     val model: String,
     val workspace: String,
