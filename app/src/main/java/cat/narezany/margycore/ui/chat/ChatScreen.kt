@@ -476,15 +476,25 @@ private fun SessionsDialog(
     onDelete: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var filter by remember { mutableStateOf("") }
+    val shown = if (filter.isBlank()) sessions else sessions.filter { row -> row.title.contains(filter, ignoreCase = true) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Сессии") },
         text = {
-            if (sessions.isEmpty()) {
-                Text("сессий пока нет")
+            Column {
+                OutlinedTextField(
+                    value = filter,
+                    onValueChange = { filter = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("поиск по названию") },
+                )
+            if (shown.isEmpty()) {
+                Text("ничего не нашлось")
             } else {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    sessions.forEach { row ->
+                    shown.forEach { row ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = row.title,
@@ -497,6 +507,7 @@ private fun SessionsDialog(
                         }
                     }
                 }
+            }
             }
         },
         confirmButton = { Button(onClick = onDismiss) { Text("Закрыть") } },
