@@ -13,6 +13,9 @@ import cat.narezany.margycore.data.Secrets
 import cat.narezany.margycore.llm.LlmMessage
 import cat.narezany.margycore.llm.LlmProvider
 import cat.narezany.margycore.llm.ProviderFactory
+import cat.narezany.margycore.linux.HttpDownloader
+import cat.narezany.margycore.linux.RootfsManager
+import cat.narezany.margycore.tools.AndroidSh
 import cat.narezany.margycore.tools.AskUserTool
 import cat.narezany.margycore.tools.EditFileTool
 import cat.narezany.margycore.tools.GitTool
@@ -26,6 +29,7 @@ import cat.narezany.margycore.tools.RenderUiTool
 import cat.narezany.margycore.tools.Risk
 import cat.narezany.margycore.tools.SessionState
 import cat.narezany.margycore.tools.ShellBgTool
+import cat.narezany.margycore.tools.ShellLauncher
 import cat.narezany.margycore.tools.ShellOutputTool
 import cat.narezany.margycore.tools.ShellStopTool
 import cat.narezany.margycore.tools.ShellTool
@@ -49,6 +53,18 @@ class AppContainer(private val context: Context) {
 
     val checkpoints: CheckpointStore = CheckpointStore(File(context.filesDir, "checkpoints"))
 
+    /** Debian живёт в приватной папке; shell идёт через него, только если человек включил Linux. */
+    val rootfs: RootfsManager = RootfsManager(File(context.filesDir, "linux"), HttpDownloader())
+
+    @Volatile var linuxOn: Boolean = false
+
+    private val shellLauncher = object : ShellLauncher {
+        override fun argv(command: String): List<String> {
+            val launcher = if (linuxOn) rootfs.prootLauncher() else null
+            return launcher?.argv(command) ?: AndroidSh.argv(command)
+        }
+    }
+
     private val states = ConcurrentHashMap<Long, SessionState>()
 
     private val workerRunner = WorkerRunner { prompt, role -> runWorker(prompt, role) }
@@ -61,7 +77,7 @@ class AppContainer(private val context: Context) {
         WriteFileTool(),
         EditFileTool(),
         HttpFetchTool(),
-        ShellTool(),
+        ShellTool(launcher = shellLauncher),
         GitTool(),
         TodoTool(),
         AskUserTool(),
@@ -105,6 +121,24 @@ class AppContainer(private val context: Context) {
         val dir = if (saved.isNullOrBlank()) defaultWorkspace() else File(saved)
         dir.mkdirs()
         return dir
+    }
+
+    /** Linux — инструмент по желанию: статус, установка по ссылке человека, удаление. */
+    suspend fun linuxStatus(): String = rootfs.statusText()
+
+    suspend fun installLinux(): String {
+        val url = prefs.linuxUrl().first()
+        if (url.isBlank()) return "ссылки на rootfs нет: укажи её в настройках Linux"
+        return rootfs.install(url, prefs.linuxSha().first())
+    }
+
+    fun uninstallLinux() {
+        rootfs.uninstall()
+    }
+
+    suspend fun setLinuxEnabled(on: Boolean) {
+        linuxOn = on
+        prefs.setLinuxEnabled(on)
     }
 
     suspend fun providerFor(slot: AppPrefs.Slot): Pair<LlmProvider, String>? {

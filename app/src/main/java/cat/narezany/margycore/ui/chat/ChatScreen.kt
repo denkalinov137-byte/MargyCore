@@ -175,6 +175,10 @@ fun ChatScreen(
                     "rules" -> viewModel.send("/rules")
                     "help" -> viewModel.send("/help")
                     "stop" -> viewModel.stopBackground()
+                    "linux-toggle" -> viewModel.toggleLinux()
+                    "linux-install" -> viewModel.installLinux()
+                    "linux-uninstall" -> viewModel.uninstallLinux()
+                    "linux-status" -> viewModel.showLinuxStatus()
                 }
             },
             onWorkspace = { path -> viewModel.setWorkspace(path) },
@@ -469,6 +473,11 @@ private fun MoreDialog(
                 MenuRow("карточки прав", onAction = { onAction("rules") })
                 MenuRow("список команд", onAction = { onAction("help") })
                 MenuRow("остановить фоновые процессы", onAction = { onAction("stop") })
+                Spacer(Modifier.height(6.dp))
+                MenuRow("Linux: переключить Android/Debian", onAction = { onAction("linux-toggle") })
+                MenuRow("скачать Debian", onAction = { onAction("linux-install") })
+                MenuRow("удалить Debian", onAction = { onAction("linux-uninstall") })
+                MenuRow("состояние Linux", onAction = { onAction("linux-status") })
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = path,

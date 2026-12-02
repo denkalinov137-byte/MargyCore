@@ -30,6 +30,9 @@ class AppPrefs(private val context: Context) {
         val PERMISSION_RULES = stringPreferencesKey("permission_rules")
         val CUSTOM_COMMANDS = stringPreferencesKey("custom_commands")
         val LAST_SESSION = longPreferencesKey("last_session")
+        val LINUX = booleanPreferencesKey("linux_enabled")
+        val LINUX_URL = stringPreferencesKey("linux_url")
+        val LINUX_SHA = stringPreferencesKey("linux_sha")
     }
 
     data class Role(val providerId: String?, val modelId: String?)
@@ -61,6 +64,13 @@ class AppPrefs(private val context: Context) {
         context.settingsStore.data.map { it[Keys.CUSTOM_COMMANDS].orEmpty() }
 
     fun lastSession(): Flow<Long?> = context.settingsStore.data.map { it[Keys.LAST_SESSION] }
+
+    /** Linux — инструмент по желанию: Debian поверх proot, выключен по умолчанию. */
+    fun linuxEnabled(): Flow<Boolean> = context.settingsStore.data.map { it[Keys.LINUX] ?: false }
+
+    fun linuxUrl(): Flow<String> = context.settingsStore.data.map { it[Keys.LINUX_URL].orEmpty() }
+
+    fun linuxSha(): Flow<String> = context.settingsStore.data.map { it[Keys.LINUX_SHA].orEmpty() }
 
     suspend fun setRole(slot: Slot, providerId: String, modelId: String) {
         context.settingsStore.edit {
@@ -95,5 +105,17 @@ class AppPrefs(private val context: Context) {
 
     suspend fun setLastSession(id: Long) {
         context.settingsStore.edit { it[Keys.LAST_SESSION] = id }
+    }
+
+    suspend fun setLinuxEnabled(value: Boolean) {
+        context.settingsStore.edit { it[Keys.LINUX] = value }
+    }
+
+    suspend fun setLinuxUrl(value: String) {
+        context.settingsStore.edit { it[Keys.LINUX_URL] = value.trim() }
+    }
+
+    suspend fun setLinuxSha(value: String) {
+        context.settingsStore.edit { it[Keys.LINUX_SHA] = value.trim().lowercase() }
     }
 }

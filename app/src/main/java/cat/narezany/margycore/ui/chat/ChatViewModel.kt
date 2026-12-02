@@ -42,10 +42,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * Экран только рисует то, что лежит в этих потоках.
  */
 class ChatViewModel(private val app: AppContainer) : ViewModel() {
-
     private val ids = AtomicLong(System.currentTimeMillis())
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
     private val _status = MutableStateFlow<String?>(null)
@@ -74,7 +72,9 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
     val queue: StateFlow<List<QueuedMessage>> = _queue.asStateFlow()
     private val _chips = MutableStateFlow(StatusChips("модель не выбрана", "папка не выбрана", false, false, 25))
     val chips: StateFlow<StatusChips> = _chips.asStateFlow()
-
+    private val _linux = MutableStateFlow(false)
+    val linux: StateFlow<Boolean> = _linux.asStateFlow()
+    private var linuxBusy = false
     private var sessionId: Long? = null
     private var turnJob: Job? = null
     private val trusted = mutableSetOf<String>()
@@ -89,6 +89,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         refreshSetup()
         viewModelScope.launch {
             _swarm.value = app.prefs.swarmEnabled().first()
+            _linux.value = app.linuxOn
             refreshChips()
         }
     }
@@ -119,6 +120,43 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch { app.prefs.setSwarmEnabled(on) }
         _status.value = if (on) "рой включён: могу звать worker и reviewer" else "рой выключен: работаю один"
         refreshChips()
+    }
+
+    /** Linux - тоже инструмент по желанию: shell идёт через proot, только если rootfs установлен. */
+    fun toggleLinux() { setLinux(!_linux.value) }
+
+    fun setLinux(on: Boolean) {
+        _linux.value = on
+        viewModelScope.launch { app.setLinuxEnabled(on) }
+        _status.value = if (on) "Linux включён: команды идут через Debian" else "Linux выключен: команды идут через Android"
+    }
+
+    fun installLinux() {
+        if (linuxBusy) {
+            _status.value = "Debian уже качается"
+            return
+        }
+        linuxBusy = true
+        _status.value = "качаю Debian: это надолго, не закрывай приложение"
+        viewModelScope.launch {
+            val message = runCatching { app.installLinux() }
+                .getOrElse { "сбой установки: " + (it.message ?: it.toString()) }
+            linuxBusy = false
+            _status.value = message
+        }
+    }
+
+    fun uninstallLinux() {
+        if (linuxBusy) {
+            _status.value = "сначала дождись конца установки"
+            return
+        }
+        app.uninstallLinux()
+        _status.value = "Debian удалён"
+    }
+
+    fun showLinuxStatus() {
+        viewModelScope.launch { _status.value = app.linuxStatus() }
     }
 
     fun refreshChips() {
@@ -393,7 +431,6 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         append(ChatMessage(id = assistantId, fromUser = false, text = "", streaming = true, turnId = turnId))
         _running.value = true
         _status.value = null
-
         val state = app.sessionState(session)
         val recorder = app.checkpoints.open(session, turnId, workspace)
         app.checkpoints.note(session, turnId, text)
@@ -419,7 +456,6 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
                 question = QuestionAsker { questions -> askUser(questions) },
             ),
         )
-
         val builder = StringBuilder()
         val reasoning = StringBuilder()
         val notes = mutableListOf<ToolNote>()
@@ -480,7 +516,6 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             _pending.value = null
             _question.value = null
         }
-
         val answer = builder.toString()
         val finalText = if (answer.isBlank() && failure != null) "Не получилось: " + failure else answer
         update(assistantId) {
