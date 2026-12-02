@@ -87,7 +87,6 @@ object TarGz {
                         }.isSuccess
                         if (made) files += 1 else skipped += 1
                     }
-                    'L' -> Unit
                     else -> {
                         output.parentFile?.mkdirs()
                         FileOutputStream(output).use { out ->
@@ -102,7 +101,7 @@ object TarGz {
                             }
                         }
                         skip(stream, pad(size) - size)
-                        if (size > 0 || type == '0' || type == '\u0000') files += 1 else skipped += 1
+                        files += 1
                     }
                 }
             }
@@ -197,7 +196,9 @@ class HttpDownloader(private val io: CoroutineDispatcher = Dispatchers.IO) : Dow
 /**
  * Установка Debian-rootfs: скачать, проверить sha256, распаковать в чистую папку.
  * Провалившийся вариант не оставляет половин: распаковка идёт в staging и
- * только потом становится rootfs.
+ * только потом становится rootfs. Если в архиве лежит статический proot
+ * (bin/libproot), installer выкладывает его как загрузчик — отдельно скачивать
+ * ничего не нужно.
  */
 class RootfsManager(
     private val baseDir: File,
@@ -209,12 +210,23 @@ class RootfsManager(
 
     fun isInstalled(): Boolean = File(rootfs, "bin/sh").isFile
 
-    fun statusText(): String =
-        if (isInstalled()) "Debian установлен: " + rootfs.absolutePath else "Debian ещё не скачан" + Char(40) + "вес около 90 МБ" + Char(41)
+    fun statusText(): String {
+        if (!isInstalled()) return "Debian ещё не скачан" + Char(40) + "вес около 90 МБ" + Char(41)
+        val proot = if (prootCandidate() != null) "proot на месте" else "proot не найден: команды пойдут через Android"
+        return "Debian установлен: " + rootfs.absolutePath + ", " + proot
+    }
+
+    /** Загрузчик: свой файл в baseDir или bin/libproot внутри rootfs. */
+    private fun prootCandidate(): File? {
+        if (loader.isFile) return loader
+        val inside = File(rootfs, "bin/libproot")
+        return if (inside.isFile) inside else null
+    }
 
     fun prootLauncher(): ProotLauncher? {
-        if (!isInstalled() || !loader.isFile) return null
-        return ProotLauncher(loader, rootfs)
+        if (!isInstalled()) return null
+        val candidate = prootCandidate() ?: return null
+        return ProotLauncher(candidate, rootfs)
     }
 
     suspend fun install(url: String, expectedSha256: String = ""): String {
@@ -236,6 +248,13 @@ class RootfsManager(
         deleteRecursively(rootfs)
         if (!staging.renameTo(rootfs)) return "не удалось подготовить папку rootfs"
         archive.delete()
+        val bundled = File(rootfs, "bin/libproot")
+        if (bundled.isFile) {
+            runCatching {
+                loader.parentFile?.mkdirs()
+                bundled.copyTo(loader, overwrite = true)
+            }
+        }
         return "Debian установлен: файлов " + report.files + ", папок " + report.dirs + ", пропущено " + report.skipped
     }
 
