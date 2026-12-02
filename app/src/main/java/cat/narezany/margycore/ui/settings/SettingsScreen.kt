@@ -51,6 +51,13 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
 
+    val linuxEnabled by container.prefs.linuxEnabled().collectAsState(initial = container.linuxOn)
+    val linuxUrlSaved by container.prefs.linuxUrl().collectAsState(initial = "")
+    val linuxShaSaved by container.prefs.linuxSha().collectAsState(initial = "")
+    var linuxUrl by remember(linuxUrlSaved) { mutableStateOf(linuxUrlSaved) }
+    var linuxSha by remember(linuxShaSaved) { mutableStateOf(linuxShaSaved) }
+    var linuxBusy by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -105,7 +112,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                             container.db.providers().delete(provider.id)
                             container.secrets.remove(provider.keyAlias)
                             container.db.models().deleteByProvider(provider.id)
-                            message = "удалён: ${provider.name}"
+                            message = "удалён: " + provider.name
                         }
                     }) { Text("Удалить") }
                 }
@@ -165,19 +172,19 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                         return@launch
                     }
                     val id = slug(name)
-                    val alias = "provider::$id"
+                    val alias = "provider::" + id
                     container.secrets.put(alias, key)
                     container.db.providers().upsert(
                         ProviderEntity(
                             id = id,
                             name = name,
                             kind = kind,
-                            baseUrl = baseUrl.trimEnd('/'),
+                            baseUrl = baseUrl.trimEnd(Char(47)),
                             keyAlias = alias,
                         ),
                     )
                     container.db.models().upsertAll(
-                        listOf(ModelEntity(id = "$id/$model", providerId = id, modelId = model)),
+                        listOf(ModelEntity(id = id + Char(47) + model, providerId = id, modelId = model)),
                     )
                     container.prefs.setRole(AppPrefs.Slot.MAIN, id, model)
                     message = "сохранено и выбрано как основная модель"
@@ -198,7 +205,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     message = when {
                         provider == null -> "нет ключа или провайдера"
                         models.isNullOrEmpty() -> "список моделей пуст или недоступен"
-                        else -> "доступно моделей: ${'$'}{models.size}"
+                        else -> "доступно моделей: " + models.size
                     }
                     checking = false
                 }
@@ -219,6 +226,63 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             }
         }) { Text("Сохранить папку") }
 
+        Text("Linux (Debian)", style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = if (linuxEnabled) "команды идут через Debian, если он установлен" else "команды идут через Android",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (linuxEnabled) {
+                Button(onClick = { scope.launch { container.setLinuxEnabled(false); message = "Linux выключен" } }) { Text("выключить") }
+            } else {
+                Button(onClick = { scope.launch { container.setLinuxEnabled(true); message = "Linux включён" } }) { Text("включить") }
+            }
+            OutlinedButton(onClick = { scope.launch { message = container.linuxStatus() } }) { Text("статус") }
+        }
+        OutlinedTextField(
+            value = linuxUrl,
+            onValueChange = { linuxUrl = it },
+            label = { Text("ссылка на rootfs (tar.gz)") },
+            placeholder = { Text("https://…/debian-rootfs.tgz") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = linuxSha,
+            onValueChange = { linuxSha = it },
+            label = { Text("sha256 (можно пусто)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                scope.launch {
+                    container.prefs.setLinuxUrl(linuxUrl)
+                    container.prefs.setLinuxSha(linuxSha)
+                    message = "ссылка на rootfs сохранена"
+                }
+            }) { Text("Сохранить ссылку") }
+            OutlinedButton(onClick = {
+                if (linuxBusy) {
+                    message = "Debian уже качается"
+                    return@OutlinedButton
+                }
+                linuxBusy = true
+                message = "качаю Debian: это надолго"
+                scope.launch {
+                    message = container.installLinux()
+                    linuxBusy = false
+                }
+            }) { Text(if (linuxBusy) "качаю…" else "скачать Debian") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    container.uninstallLinux()
+                    message = "Debian удалён"
+                }
+            }) { Text("удалить") }
+        }
+
         message?.let {
             Text(
                 text = it,
@@ -231,4 +295,4 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
 }
 
 private fun slug(value: String): String =
-    value.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "provider" }
+    value.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim(Char(45)).ifBlank { "provider" }

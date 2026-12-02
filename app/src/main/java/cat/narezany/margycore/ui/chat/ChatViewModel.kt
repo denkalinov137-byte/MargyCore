@@ -89,7 +89,9 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         refreshSetup()
         viewModelScope.launch {
             _swarm.value = app.prefs.swarmEnabled().first()
-            _linux.value = app.linuxOn
+            val savedLinux = app.prefs.linuxEnabled().first()
+            _linux.value = savedLinux
+            app.linuxOn = savedLinux
             refreshChips()
         }
     }
@@ -587,6 +589,10 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         "swarm" -> {
             setSwarm(wanted(_swarm.value, parsed.args.firstOrNull()))
             if (_swarm.value) "Рой включён: могу звать worker и reviewer." else "Рой выключен: работаю один."
+        }
+        "linux" -> {
+            setLinux(wanted(_linux.value, parsed.args.firstOrNull()))
+            if (_linux.value) "Linux включён: команды идут через Debian." else "Linux выключен: команды идут через Android."
         }
         "status", "model" -> statusText()
         "reset", "new" -> {

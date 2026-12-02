@@ -20,6 +20,7 @@ object Commands {
         CommandInfo("status", "/status", "модель, режим, рабочая папка"),
         CommandInfo("reset", "/reset", "новая сессия"),
         CommandInfo("swarm", "/swarm [on|off]", "роить воркеров или нет"),
+        CommandInfo("linux", "/linux [on|off]", "Debian как среда для команд"),
         CommandInfo("rules", "/rules", "показать правила прав"),
         CommandInfo("trust", "/trust <префикс команды>", "перестать спрашивать про эти команды"),
         CommandInfo("memory", "/memory [текст]", "правила проекта из AGENTS.md"),
@@ -30,14 +31,14 @@ object Commands {
 
     /**
      * Свои команды человек пишет в настройках построчно:
-     *   имя | описание | текст-подстановка с плейсхолдером $ARGUMENTS
+     *   имя | описание | текст-подстановка с плейсхолдером ARGUMENTS после знака доллара
      */
     fun custom(text: String): List<CommandInfo> =
         text.lineSequence()
             .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains('|') }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains("|") }
             .mapNotNull { line ->
-                val parts = line.split('|').map { it.trim() }
+                val parts = line.split("|").map { it.trim() }
                 val name = parts[0].removePrefix("/").trim().lowercase()
                 if (name.isEmpty()) return@mapNotNull null
                 CommandInfo(
