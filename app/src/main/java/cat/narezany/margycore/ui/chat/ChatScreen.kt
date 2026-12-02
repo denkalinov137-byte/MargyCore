@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 fun ChatScreen(
     viewModel: ChatViewModel,
     onOpenSettings: () -> Unit,
+    onOpenTerminal: () -> Unit,
 ) {
     val messages by viewModel.messages.collectAsState()
     val running by viewModel.running.collectAsState()
@@ -87,6 +88,7 @@ fun ChatScreen(
                 swarm = swarm,
                 onTogglePlan = viewModel::togglePlan,
                 onToggleSwarm = viewModel::toggleSwarm,
+                onTerminal = onOpenTerminal,
                 onMenu = { showMore = true },
                 onSettings = onOpenSettings,
             )
@@ -193,6 +195,7 @@ private fun Header(
     swarm: Boolean,
     onTogglePlan: () -> Unit,
     onToggleSwarm: () -> Unit,
+    onTerminal: () -> Unit,
     onMenu: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -202,6 +205,7 @@ private fun Header(
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = onTogglePlan) { Text(if (plan) "план" else "действие") }
                 TextButton(onClick = onToggleSwarm) { Text(if (swarm) "рой" else "одиночка") }
+                TextButton(onClick = onTerminal) { Text("терминал") }
                 TextButton(onClick = onMenu) { Text("ещё") }
                 TextButton(onClick = onSettings) { Text("настройки") }
             }

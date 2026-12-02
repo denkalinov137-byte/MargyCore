@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import cat.narezany.margycore.ui.chat.ChatScreen
 import cat.narezany.margycore.ui.chat.ChatViewModel
 import cat.narezany.margycore.ui.settings.SettingsScreen
+import cat.narezany.margycore.ui.terminal.TerminalScreen
 import cat.narezany.margycore.ui.theme.MargyCoreTheme
 
 class MainActivity : ComponentActivity() {
@@ -40,7 +41,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { CHAT, SETTINGS }
+private enum class Screen { CHAT, SETTINGS, TERMINAL }
 
 @Composable
 private fun Root(container: AppContainer) {
@@ -55,9 +56,15 @@ private fun Root(container: AppContainer) {
         Screen.CHAT -> ChatScreen(
             viewModel = viewModel,
             onOpenSettings = { screen = Screen.SETTINGS },
+            onOpenTerminal = { screen = Screen.TERMINAL },
         )
 
         Screen.SETTINGS -> SettingsScreen(
+            container = container,
+            onBack = { screen = Screen.CHAT },
+        )
+
+        Screen.TERMINAL -> TerminalScreen(
             container = container,
             onBack = { screen = Screen.CHAT },
         )
