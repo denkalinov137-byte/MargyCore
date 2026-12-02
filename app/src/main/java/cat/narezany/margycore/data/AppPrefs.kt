@@ -33,6 +33,7 @@ class AppPrefs(private val context: Context) {
         val LINUX = booleanPreferencesKey("linux_enabled")
         val LINUX_URL = stringPreferencesKey("linux_url")
         val LINUX_SHA = stringPreferencesKey("linux_sha")
+        val MAX_TOKENS = intPreferencesKey("max_tokens")
     }
 
     data class Role(val providerId: String?, val modelId: String?)
@@ -71,6 +72,9 @@ class AppPrefs(private val context: Context) {
     fun linuxUrl(): Flow<String> = context.settingsStore.data.map { it[Keys.LINUX_URL].orEmpty() }
 
     fun linuxSha(): Flow<String> = context.settingsStore.data.map { it[Keys.LINUX_SHA].orEmpty() }
+
+    /** Лимит токенов на одну сессию: 0 значит без лимита. */
+    fun maxTokens(): Flow<Int> = context.settingsStore.data.map { it[Keys.MAX_TOKENS] ?: 0 }
 
     suspend fun setRole(slot: Slot, providerId: String, modelId: String) {
         context.settingsStore.edit {
@@ -117,5 +121,9 @@ class AppPrefs(private val context: Context) {
 
     suspend fun setLinuxSha(value: String) {
         context.settingsStore.edit { it[Keys.LINUX_SHA] = value.trim().lowercase() }
+    }
+
+    suspend fun setMaxTokens(value: Int) {
+        context.settingsStore.edit { it[Keys.MAX_TOKENS] = value.coerceIn(0, 10_000_000) }
     }
 }

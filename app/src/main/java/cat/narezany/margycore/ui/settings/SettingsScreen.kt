@@ -57,6 +57,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     var linuxUrl by remember(linuxUrlSaved) { mutableStateOf(linuxUrlSaved) }
     var linuxSha by remember(linuxShaSaved) { mutableStateOf(linuxShaSaved) }
     var linuxBusy by remember { mutableStateOf(false) }
+    val maxTokens by container.prefs.maxTokens().collectAsState(initial = 0)
+    var budgetInput by remember(maxTokens) { mutableStateOf(if (maxTokens > 0) maxTokens.toString() else "") }
 
     Column(
         modifier = Modifier
@@ -225,6 +227,22 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 message = "рабочая папка сохранена"
             }
         }) { Text("Сохранить папку") }
+
+        Text("Лимит токенов", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(
+            value = budgetInput,
+            onValueChange = { budgetInput = it },
+            label = { Text("токенов на сессию (0 — без лимита)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        OutlinedButton(onClick = {
+            scope.launch {
+                val value = budgetInput.trim().toIntOrNull() ?: 0
+                container.prefs.setMaxTokens(value)
+                message = if (value > 0) "лимит токенов: " + value else "лимит токенов снят"
+            }
+        }) { Text("Сохранить лимит") }
 
         Text("Linux (Debian)", style = MaterialTheme.typography.titleLarge)
         Text(

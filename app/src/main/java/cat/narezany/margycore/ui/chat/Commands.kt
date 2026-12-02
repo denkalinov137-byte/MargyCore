@@ -21,6 +21,7 @@ object Commands {
         CommandInfo("reset", "/reset", "новая сессия"),
         CommandInfo("swarm", "/swarm [on|off]", "роить воркеров или нет"),
         CommandInfo("linux", "/linux [on|off]", "Debian как среда для команд"),
+        CommandInfo("budget", "/budget [токены]", "лимит токенов на сессию"),
         CommandInfo("rules", "/rules", "показать правила прав"),
         CommandInfo("trust", "/trust <префикс команды>", "перестать спрашивать про эти команды"),
         CommandInfo("memory", "/memory [текст]", "правила проекта из AGENTS.md"),

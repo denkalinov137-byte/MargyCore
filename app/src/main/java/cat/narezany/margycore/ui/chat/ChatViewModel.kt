@@ -86,6 +86,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
     private var activeRegistry: ToolRegistry? = null
     private var contextFromId: Long = 0L
     private var customText: String = ""
+    private var tokenTotal = 0L
 
     init {
         refreshSetup()
@@ -296,6 +297,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         _card.value = null
         _turns.value = emptyList()
         _queue.value = emptyList()
+        tokenTotal = 0L
         loadSessions()
     }
 
@@ -430,6 +432,11 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             _status.value = "Сначала добавь провайдера в настройках"
             return
         }
+        val budget = app.prefs.maxTokens().first()
+        if (budget > 0 && tokenTotal >= budget) {
+            _status.value = "лимит токенов исчерпан: " + tokenTotal + " из " + budget + ". Нужен /reset или больше /budget"
+            return
+        }
         val workspace = app.workspaceDir()
         val session = ensureSession(text, workspace)
         val turnId = nextTurnId(session)
@@ -521,6 +528,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
                     }
                     is AgentEvent.NeedsApproval -> Unit
                     is AgentEvent.Usage -> {
+                        tokenTotal += (event.input + event.output)
                         tokens = (tokens.first + event.input) to (tokens.second + event.output)
                         update(assistantId) { it.copy(tokens = tokens) }
                     }
@@ -610,6 +618,11 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         "linux" -> {
             setLinux(wanted(_linux.value, parsed.args.firstOrNull()))
             if (_linux.value) "Linux включён: команды идут через Debian." else "Linux выключен: команды идут через Android."
+        }
+        "budget" -> {
+            val value = parsed.args.firstOrNull()?.toLongOrNull() ?: 0L
+            app.prefs.setMaxTokens(value.toInt())
+            if (value <= 0L) "лимит токенов снят" else "лимит токенов: " + value + " за сессию"
         }
         "status", "model" -> statusText()
         "reset", "new" -> {
