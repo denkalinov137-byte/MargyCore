@@ -73,6 +73,28 @@ class PermissionEngineTest {
     }
 
     @Test
+    fun toolTrustDoesNotSilencePackageInstall() {
+        val engine = PermissionEngine()
+        engine.trustTool("shell_exec")
+        val verdict = engine.decide(shell(), args("""{"command":"apt install curl"}"""))
+        assertEquals(Decision.ASK, verdict.decision)
+    }
+
+    @Test
+    fun exactCommandTrustAllowsOnlyThatCommand() {
+        val engine = PermissionEngine()
+        engine.trustCommand("apt install curl")
+        assertEquals(Decision.ALLOW, engine.decide(shell(), args("""{"command":"apt install curl"}""")).decision)
+        assertEquals(Decision.ASK, engine.decide(shell(), args("""{"command":"apt install emacs"}""")).decision)
+    }
+
+    @Test
+    fun dpkgAndPacmanAsk() {
+        assertEquals(Decision.ASK, PermissionEngine().decide(shell(), args("""{"command":"dpkg -i a.deb"}""")).decision)
+        assertEquals(Decision.ASK, PermissionEngine().decide(shell(), args("""{"command":"pacman -S nano"}""")).decision)
+    }
+
+    @Test
     fun trustedPatternAllows() {
         val verdict = PermissionEngine(trustedPatterns = setOf("apt update"))
             .decide(shell(), args("""{"command":"sudo apt update"}"""))

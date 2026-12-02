@@ -37,6 +37,9 @@ class PermissionEngine(
         Regex("""(^|[\s;&|])sudo\b"""),
         Regex("""(^|[\s;&|])su\b"""),
         Regex("""\bapt(-get)?\s+(install|remove|purge|upgrade)"""),
+        Regex("""\bdpkg\s+(-i|--install)"""),
+        Regex("""\bpacman\s+-S"""),
+        Regex("""\bapk\s+(add|del)"""),
         Regex("""\bpip3?\s+install"""),
         Regex("""\bnpm\s+(install|i)\s+-g"""),
     )
@@ -90,16 +93,15 @@ class PermissionEngine(
         if (destructive.any { it.containsMatchIn(target) }) {
             return verdict(Decision.DENY, "разрушительная команда")
         }
+        if (privileged.any { it.containsMatchIn(target) } && !exactTrust(target)) {
+            return verdict(Decision.ASK, "меняет систему или ставит пакеты")
+        }
         if (isTrusted(tool, target)) {
             return verdict(Decision.ALLOW, "уже подтверждалось в этой сессии")
         }
         if (remoteCode.any { it.containsMatchIn(target) }) {
             return verdict(Decision.ASK, "выполняет чужой код или меняет удалённый репозиторий")
         }
-        if (privileged.any { it.containsMatchIn(target) }) {
-            return verdict(Decision.ASK, "меняет систему или ставит пакеты")
-        }
-
         return when (tool.risk) {
             Risk.SAFE -> verdict(Decision.ALLOW, "безопасное чтение")
             Risk.WRITE -> verdict(Decision.ASK, "изменяет файлы")
@@ -119,6 +121,10 @@ class PermissionEngine(
         }
         return ""
     }
+
+    /** Доверие именно этой команде, а не всему инструменту целиком. */
+    private fun exactTrust(target: String): Boolean =
+        trustedPatterns.any { target.contains(it) } || extraTrusted.contains(target.trim())
 
     private fun isTrusted(tool: Tool, target: String): Boolean {
         if (trustedPatterns.any { target.contains(it) }) return true

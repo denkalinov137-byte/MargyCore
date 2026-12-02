@@ -24,6 +24,7 @@ import cat.narezany.margycore.tools.GrepTool
 import cat.narezany.margycore.tools.HttpFetchTool
 import cat.narezany.margycore.tools.ListDirTool
 import cat.narezany.margycore.tools.McpTool
+import cat.narezany.margycore.tools.MemoryTool
 import cat.narezany.margycore.tools.PatchTool
 import cat.narezany.margycore.tools.PermissionEngine
 import cat.narezany.margycore.tools.ReadFileTool
@@ -80,6 +81,7 @@ class AppContainer(private val context: Context) {
         EditFileTool(),
         PatchTool(),
         McpTool { prefs.mcpServers().first() },
+        MemoryTool(),
         HttpFetchTool(),
         ShellTool(launcher = shellLauncher),
         GitTool(),

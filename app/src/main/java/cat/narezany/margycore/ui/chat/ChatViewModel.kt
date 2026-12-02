@@ -826,6 +826,9 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
     private suspend fun systemPrompt(workspace: File): String {
         val agents = File(workspace, "AGENTS.md")
         val rules = runCatching { if (agents.isFile) agents.readText().take(4000) else "" }.getOrDefault("")
-        return ChatText.systemPrompt(workspace, rules, _planMode.value, _swarm.value)
+        val memory = File(workspace, ".margycore/memory.md")
+        val notes = runCatching { if (memory.isFile) memory.readText().takeLast(4000) else "" }.getOrDefault("")
+        val combined = if (notes.isBlank()) rules else rules + Char(10) + Char(10) + "Заметки проекта:" + Char(10) + notes
+        return ChatText.systemPrompt(workspace, combined, _planMode.value, _swarm.value)
     }
 }
