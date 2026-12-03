@@ -48,6 +48,7 @@ object TarGz {
         var files = 0
         var dirs = 0
         var skipped = 0
+        val pendingLinks = mutableListOf<Pair<File, File>>()
         val input = openArchive(archive)
         input.use { stream ->
             val header = ByteArray(BLOCK)
@@ -65,6 +66,16 @@ object TarGz {
                     if (!readFully(stream, payload)) break
                     skip(stream, pad(size) - size)
                     pendingName = String(payload).trim('\u0000')
+                    continue
+                }
+                if (type == 'x' || type == 'g' || type == 'K') {
+                    val payload = ByteArray(size.toInt().coerceAtMost(64 * 1024))
+                    if (!readFully(stream, payload)) break
+                    skip(stream, pad(size) - size)
+                    if (type == 'x') {
+                        val path = paxPath(payload)
+                        if (path != null) pendingName = path
+                    }
                     continue
                 }
                 val relative = safePath(rawName)
@@ -85,12 +96,8 @@ object TarGz {
                         if (linkRel == null) {
                             skipped += 1
                         } else {
-                            val made = runCatching {
-                                output.parentFile?.mkdirs()
-                                if (output.exists()) output.delete()
-                                java.nio.file.Files.createLink(output.toPath(), File(target, linkRel).toPath())
-                            }.isSuccess
-                            if (made) files += 1 else skipped += 1
+                            val origin = File(target, linkRel)
+                            if (linkOnce(output, origin)) files += 1 else pendingLinks += output to origin
                         }
                     }
                     '3', '4', '6' -> {
@@ -128,7 +135,28 @@ object TarGz {
                 }
             }
         }
+        for ((link, origin) in pendingLinks) {
+            if (linkOnce(link, origin)) files += 1 else skipped += 1
+        }
         return UnpackReport(files, dirs, skipped)
+    }
+
+    /** Жёсткая ссылка может идти в архиве раньше своей цели — доставляем в конце. */
+    private fun linkOnce(link: File, origin: File): Boolean = runCatching {
+        link.parentFile?.mkdirs()
+        if (link.exists()) link.delete()
+        java.nio.file.Files.createLink(link.toPath(), origin.toPath())
+    }.isSuccess
+
+    /** PAX-заголовок хранит длинные пути строкой с префиксом длины. */
+    private fun paxPath(payload: ByteArray): String? {
+        val body = String(payload)
+        for (line in body.split(Char(10))) {
+            val marker = " path="
+            val at = line.indexOf(marker)
+            if (at >= 0) return line.substring(at + marker.length).trim()
+        }
+        return null
     }
 
     /** Догадываемся по магии файла: gzip, xz или уже готовый tar. */
