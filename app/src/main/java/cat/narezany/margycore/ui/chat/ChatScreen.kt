@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -213,20 +216,33 @@ private fun Header(
     onMenu: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(text = if (plan) "MargyCore: план" else "MargyCore", style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = onTogglePlan) { Text(if (plan) "план" else "действие") }
-                TextButton(onClick = onToggleSwarm) { Text(if (swarm) "рой" else "одиночка") }
-                TextButton(onClick = onTerminal) { Text("терминал") }
-                TextButton(onClick = onMenu) { Text("ещё") }
-                TextButton(onClick = onSettings) { Text("настройки") }
-            }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (plan) "MargyCore · план" else "MargyCore",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onMenu) { Text("ещё") }
+            TextButton(onClick = onSettings) { Text("настройки") }
         }
-        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Pill(if (plan) "план" else "действие", onClick = onTogglePlan)
+            Pill(if (swarm) "рой" else "одиночка", onClick = onToggleSwarm)
+            Pill("терминал", onClick = onTerminal)
             Pill(chips.model)
-            Pill(if (chips.plan) "только чтение" else "запись разрешена")
             Pill("итераций " + chips.iterations)
             Pill(shortPath(chips.workspace))
         }
@@ -234,8 +250,9 @@ private fun Header(
 }
 
 @Composable
-private fun Pill(text: String) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+private fun Pill(text: String, onClick: (() -> Unit)? = null) {
+    val modifier = if (onClick == null) Modifier else Modifier.clickable { onClick() }
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier) {
         Text(text = text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
     }
 }
@@ -573,7 +590,7 @@ private fun InputBar(
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
         if (suggestions.isNotEmpty()) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(6.dp)) {
