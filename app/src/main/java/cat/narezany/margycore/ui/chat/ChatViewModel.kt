@@ -91,12 +91,23 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
     init {
         refreshSetup()
         loadSessions()
+        resumeLastSession()
         viewModelScope.launch {
             _swarm.value = app.prefs.swarmEnabled().first()
             val savedLinux = app.prefs.linuxEnabled().first()
             _linux.value = savedLinux
             app.linuxOn = savedLinux
             refreshChips()
+        }
+    }
+
+    /** После перезапуска возвращаемся в последний разговор, а не начинаем с нуля. */
+    private fun resumeLastSession() {
+        viewModelScope.launch {
+            val last = app.prefs.lastSession().first()
+            if (last != null && app.db.sessions().byId(last) != null) {
+                openSession(last)
+            }
         }
     }
 

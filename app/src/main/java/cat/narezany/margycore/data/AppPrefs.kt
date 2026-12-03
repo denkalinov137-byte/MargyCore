@@ -25,7 +25,6 @@ class AppPrefs(private val context: Context) {
         val REVIEWER_MODEL = stringPreferencesKey("reviewer_model")
         val WORKSPACE = stringPreferencesKey("workspace")
         val MAX_ITERATIONS = intPreferencesKey("max_iterations")
-        val AUTO_CONFIRM_SAFE = booleanPreferencesKey("auto_confirm_safe")
         val SWARM = booleanPreferencesKey("swarm_enabled")
         val PERMISSION_RULES = stringPreferencesKey("permission_rules")
         val CUSTOM_COMMANDS = stringPreferencesKey("custom_commands")
@@ -55,9 +54,6 @@ class AppPrefs(private val context: Context) {
     fun workspace(): Flow<String?> = context.settingsStore.data.map { it[Keys.WORKSPACE] }
 
     fun maxIterations(): Flow<Int> = context.settingsStore.data.map { it[Keys.MAX_ITERATIONS] ?: 25 }
-
-    fun autoConfirmSafe(): Flow<Boolean> =
-        context.settingsStore.data.map { it[Keys.AUTO_CONFIRM_SAFE] ?: true }
 
     /** Рой — дополнительная функция: без него воркера в списке инструментов нет. */
     fun swarmEnabled(): Flow<Boolean> = context.settingsStore.data.map { it[Keys.SWARM] ?: false }
@@ -96,10 +92,6 @@ class AppPrefs(private val context: Context) {
 
     suspend fun setMaxIterations(value: Int) {
         context.settingsStore.edit { it[Keys.MAX_ITERATIONS] = value.coerceIn(1, 100) }
-    }
-
-    suspend fun setAutoConfirmSafe(value: Boolean) {
-        context.settingsStore.edit { it[Keys.AUTO_CONFIRM_SAFE] = value }
     }
 
     suspend fun setSwarmEnabled(value: Boolean) {
