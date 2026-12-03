@@ -2,11 +2,13 @@ package cat.narezany.margycore.linux
 
 import cat.narezany.margycore.tools.ProotLauncher
 import java.io.File
+import java.io.BufferedInputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
+import org.tukaani.xz.XZInputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,7 +48,7 @@ object TarGz {
         var files = 0
         var dirs = 0
         var skipped = 0
-        val input = GZIPInputStream(FileInputStream(archive))
+        val input = openArchive(archive)
         input.use { stream ->
             val header = ByteArray(BLOCK)
             var pendingName: String? = null
@@ -107,6 +109,22 @@ object TarGz {
             }
         }
         return UnpackReport(files, dirs, skipped)
+    }
+
+    /** Догадываемся по магии файла: gzip, xz или уже готовый tar. */
+    private fun openArchive(archive: File): InputStream {
+        val base = BufferedInputStream(FileInputStream(archive))
+        base.mark(6)
+        val head = ByteArray(6)
+        val read = base.read(head)
+        base.reset()
+        val gzip = read >= 2 && head[0] == 0x1f.toByte() && head[1] == 0x8b.toByte()
+        val xz = read >= 6 && head[0] == 0xfd.toByte() && head[1] == 0x37.toByte() && head[2] == 0x7a.toByte() && head[3] == 0x58.toByte() && head[4] == 0x5a.toByte() && head[5] == 0.toByte()
+        return when {
+            gzip -> GZIPInputStream(base)
+            xz -> XZInputStream(base)
+            else -> base
+        }
     }
 
     private fun readFully(stream: InputStream, buffer: ByteArray): Boolean {
