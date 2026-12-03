@@ -21,7 +21,8 @@ class ProotInstaller(
         val cached = deb.isFile && (expected.isEmpty() || sha256Hex(deb) == expected)
         if (!cached) {
             deb.delete()
-            if (!downloader.download(url, deb)) return "скачать proot не вышло: " + url
+            val error = downloader.download(url, deb)
+            if (error != null) return "скачать proot не вышло: " + error
             if (expected.isNotEmpty() && sha256Hex(deb) != expected) {
                 deb.delete()
                 return "контрольная сумма proot не совпала"

@@ -186,31 +186,67 @@ object TarGz {
 }
 
 interface Downloader {
-    suspend fun download(url: String, target: File): Boolean
+    /** null — файл сохранён; иначе текст ошибки, который человеку можно показать. */
+    suspend fun download(url: String, target: File): String?
 }
 
+/**
+ * Скачивание с ручным разбором редиректов: GitHub отдаёт большие файлы
+ * через несколько прыжков, а мобильный интернет любит рваться.
+ */
 class HttpDownloader(private val io: CoroutineDispatcher = Dispatchers.IO) : Downloader {
 
-    override suspend fun download(url: String, target: File): Boolean = withContext(io) {
+    override suspend fun download(url: String, target: File): String? = withContext(io) {
         runCatching {
-            val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 120_000
-            connection.instanceFollowRedirects = true
-            target.parentFile?.mkdirs()
-            connection.inputStream.use { source ->
-                FileOutputStream(target).use { out -> source.copyTo(out) }
+            var current = url
+            var hops = 0
+            while (hops < 6) {
+                hops += 1
+                val connection = java.net.URL(current).openConnection() as java.net.HttpURLConnection
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 20_000
+                connection.readTimeout = 600_000
+                connection.setRequestProperty("User-Agent", "MargyCore/0.1 (Android)")
+                connection.setRequestProperty("Accept", "*/*")
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                    connection.disconnect()
+                    if (location.isNullOrBlank()) return@runCatching "сервер не сказал, куда вести (HTTP " + code + ")"
+                    current = if (location.startsWith("http")) location else java.net.URL(java.net.URL(current), location).toString()
+                    continue
+                }
+                if (code !in 200..299) {
+                    connection.disconnect()
+                    target.delete()
+                    return@runCatching "сервер ответил HTTP " + code
+                }
+                target.parentFile?.mkdirs()
+                val expected = connection.contentLengthLong
+                connection.inputStream.use { source ->
+                    FileOutputStream(target).use { out ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (true) {
+                            val read = source.read(buffer)
+                            if (read < 0) break
+                            out.write(buffer, 0, read)
+                        }
+                    }
+                }
+                connection.disconnect()
+                if (!target.isFile || target.length() == 0L) return@runCatching "файл не сохранился"
+                if (expected > 0 && target.length() != expected) {
+                    return@runCatching "пришло " + target.length() + " из " + expected + " байт: скачивание оборвалось"
+                }
+                return@runCatching null
             }
-            val code = connection.responseCode
-            connection.disconnect()
-            code in 200..299 && target.isFile && target.length() > 0
+            "слишком много перенаправлений: " + url
         }.getOrElse {
             target.delete()
-            false
+            "сеть не дала ответа: " + (it.message ?: it.toString())
         }
     }
 }
-
 /**
  * Установка Debian-rootfs: скачать, проверить sha256, распаковать в чистую папку.
  * Провалившийся вариант не оставляет половин: распаковка идёт в staging и
@@ -254,7 +290,8 @@ class RootfsManager(
         val cached = archive.isFile && (expected.isEmpty() || sha256Hex(archive) == expected)
         if (!cached) {
             archive.delete()
-            if (!downloader.download(url, archive)) return "скачать не вышло: " + url
+            val error = downloader.download(url, archive)
+            if (error != null) return "скачать не вышло: " + error
             if (expected.isNotEmpty() && sha256Hex(archive) != expected) {
                 archive.delete()
                 return "контрольная сумма не совпала: архив повреждён или подменён"
