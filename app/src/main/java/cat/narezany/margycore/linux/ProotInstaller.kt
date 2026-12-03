@@ -1,6 +1,8 @@
 package cat.narezany.margycore.linux
 
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Установка proot из пакета Termux (.deb): скачали, сверили sha256,
