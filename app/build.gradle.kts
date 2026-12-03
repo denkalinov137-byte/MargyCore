@@ -18,6 +18,8 @@ android {
         targetSdk = 28
         versionCode = 1
         versionName = "0.1.0"
+        val stamp = (project.findProperty("buildStamp") as String?) ?: "dev"
+        buildConfigField("String", "BUILD_STAMP", "\"" + stamp + "\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -38,6 +40,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import cat.narezany.margycore.AppContainer
+import cat.narezany.margycore.BuildConfig
 import cat.narezany.margycore.data.AppPrefs
 import cat.narezany.margycore.data.ModelEntity
 import cat.narezany.margycore.data.ProviderEntity
@@ -89,7 +90,14 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Настройки", style = MaterialTheme.typography.titleLarge)
+            Column {
+                Text("Настройки", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "сборка " + BuildConfig.BUILD_STAMP,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             TextButton(onClick = onBack) { Text("Готово") }
         }
 

@@ -136,7 +136,16 @@ object TarGz {
             }
         }
         for ((link, origin) in pendingLinks) {
-            if (linkOnce(link, origin)) files += 1 else skipped += 1
+            if (linkOnce(link, origin)) {
+                files += 1
+            } else if (origin.isFile && runCatching {
+                    link.parentFile?.mkdirs()
+                    origin.copyTo(link, overwrite = true)
+                }.isSuccess) {
+                files += 1
+            } else {
+                skipped += 1
+            }
         }
         return UnpackReport(files, dirs, skipped)
     }
