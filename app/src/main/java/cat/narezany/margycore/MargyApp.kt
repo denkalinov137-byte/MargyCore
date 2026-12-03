@@ -14,6 +14,7 @@ import cat.narezany.margycore.llm.LlmMessage
 import cat.narezany.margycore.llm.LlmProvider
 import cat.narezany.margycore.llm.ProviderFactory
 import cat.narezany.margycore.linux.HttpDownloader
+import cat.narezany.margycore.linux.ProotInstaller
 import cat.narezany.margycore.linux.RootfsManager
 import cat.narezany.margycore.tools.AndroidSh
 import cat.narezany.margycore.tools.AskUserTool
@@ -58,6 +59,9 @@ class AppContainer(private val context: Context) {
 
     /** Debian живёт в приватной папке; shell идёт через него, только если человек включил Linux. */
     val rootfs: RootfsManager = RootfsManager(File(context.filesDir, "linux"), HttpDownloader())
+
+    /** proot отдельным пакетом Termux: .deb, внутри bin/proot. */
+    val proot: ProotInstaller = ProotInstaller(File(context.filesDir, "linux"), HttpDownloader())
 
     @Volatile var linuxOn: Boolean = false
 
@@ -141,6 +145,16 @@ class AppContainer(private val context: Context) {
 
     fun uninstallLinux() {
         rootfs.uninstall()
+    }
+
+    suspend fun installProot(): String {
+        val url = prefs.linuxProotUrl().first()
+        if (url.isBlank()) return "ссылки на proot нет: укажи её в настройках Linux"
+        return proot.installFromDeb(url)
+    }
+
+    fun uninstallProot() {
+        proot.uninstall()
     }
 
     suspend fun setLinuxEnabled(on: Boolean) {

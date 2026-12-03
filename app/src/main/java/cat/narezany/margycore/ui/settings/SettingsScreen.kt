@@ -58,6 +58,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     var linuxUrl by remember(linuxUrlSaved) { mutableStateOf(linuxUrlSaved) }
     var linuxSha by remember(linuxShaSaved) { mutableStateOf(linuxShaSaved) }
     var linuxBusy by remember { mutableStateOf(false) }
+    val prootSaved by container.prefs.linuxProotUrl().collectAsState(initial = "")
+    var prootUrl by remember(prootSaved) { mutableStateOf(prootSaved) }
     val maxTokens by container.prefs.maxTokens().collectAsState(initial = 0)
     var budgetInput by remember(maxTokens) { mutableStateOf(if (maxTokens > 0) maxTokens.toString() else "") }
     val mcpSaved by container.prefs.mcpServers().collectAsState(initial = "")
@@ -375,6 +377,35 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
+        OutlinedTextField(
+            value = prootUrl,
+            onValueChange = { prootUrl = it },
+            label = { Text("ссылка на proot (.deb)") },
+            placeholder = { Text("https://…/proot_aarch64.deb") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                scope.launch {
+                    container.prefs.setLinuxProotUrl(prootUrl)
+                    message = "ссылка на proot сохранена"
+                }
+            }) { Text("Сохранить proot-ссылку") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    message = "ставлю proot..."
+                    message = container.installProot()
+                }
+            }) { Text("установить proot") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    container.uninstallProot()
+                    message = "proot удалён"
+                }
+            }) { Text("удалить proot") }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 scope.launch {

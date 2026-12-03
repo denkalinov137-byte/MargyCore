@@ -32,6 +32,7 @@ class AppPrefs(private val context: Context) {
         val LINUX = booleanPreferencesKey("linux_enabled")
         val LINUX_URL = stringPreferencesKey("linux_url")
         val LINUX_SHA = stringPreferencesKey("linux_sha")
+        val LINUX_PROOT_URL = stringPreferencesKey("linux_proot_url")
         val MAX_TOKENS = intPreferencesKey("max_tokens")
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")
         val TOKENS_MAIN = longPreferencesKey("tokens_main")
@@ -72,6 +73,9 @@ class AppPrefs(private val context: Context) {
     fun linuxUrl(): Flow<String> = context.settingsStore.data.map { it[Keys.LINUX_URL].orEmpty() }
 
     fun linuxSha(): Flow<String> = context.settingsStore.data.map { it[Keys.LINUX_SHA].orEmpty() }
+
+    /** Ссылка на .deb с proot (пакет Termux). */
+    fun linuxProotUrl(): Flow<String> = context.settingsStore.data.map { it[Keys.LINUX_PROOT_URL].orEmpty() }
 
     /** Лимит токенов на одну сессию: 0 значит без лимита. */
     fun maxTokens(): Flow<Int> = context.settingsStore.data.map { it[Keys.MAX_TOKENS] ?: 0 }
@@ -120,6 +124,10 @@ class AppPrefs(private val context: Context) {
 
     suspend fun setLinuxSha(value: String) {
         context.settingsStore.edit { it[Keys.LINUX_SHA] = value.trim().lowercase() }
+    }
+
+    suspend fun setLinuxProotUrl(value: String) {
+        context.settingsStore.edit { it[Keys.LINUX_PROOT_URL] = value.trim() }
     }
 
     suspend fun setMaxTokens(value: Int) {
