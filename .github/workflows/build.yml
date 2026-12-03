@@ -100,6 +100,13 @@ jobs:
           git -c user.name=ci -c user.email=ci@local commit -m test_log > /dev/null
           git push -f https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git HEAD:refs/heads/ci-logs
 
+      - name: Bundle Linux assets
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL --retry 3 --retry-delay 5 -o app/src/main/assets/debian-rootfs.tar.xz "https://raw.githubusercontent.com/EXALAB/AnLinux-Resources/master/Rootfs/Debian/arm64/debian-rootfs-arm64.tar.xz"
+          curl -fL --retry 3 --retry-delay 5 -o app/src/main/assets/proot.deb "https://packages.termux.dev/apt/termux-main/pool/main/p/proot/proot_5.1.107.104_aarch64.deb"
+          ls -lh app/src/main/assets
+
       - name: Build
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 

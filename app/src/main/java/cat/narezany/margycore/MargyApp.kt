@@ -45,8 +45,11 @@ import cat.narezany.margycore.tools.WorkerRunner
 import cat.narezany.margycore.tools.WorkerTool
 import cat.narezany.margycore.tools.WriteFileTool
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 class AppContainer(private val context: Context) {
 
@@ -137,7 +140,20 @@ class AppContainer(private val context: Context) {
     /** Linux — инструмент по желанию: статус, установка по ссылке человека, удаление. */
     suspend fun linuxStatus(): String = rootfs.statusText()
 
+    /** Копия файла из APK в приватную папку: так Debian ставится без сети. */
+    private suspend fun copyAsset(name: String, target: File): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            context.assets.open(name).use { input ->
+                target.parentFile?.mkdirs()
+                FileOutputStream(target).use { out -> input.copyTo(out) }
+            }
+            target.isFile && target.length() > 0
+        }.getOrDefault(false)
+    }
+
     suspend fun installLinux(): String {
+        val archive = File(context.filesDir, "linux/rootfs.tgz")
+        if (copyAsset("debian-rootfs.tar.xz", archive)) return rootfs.installFromArchive(archive)
         val url = prefs.linuxUrl().first()
         if (url.isBlank()) return "ссылки на rootfs нет: укажи её в настройках Linux"
         return rootfs.install(url, prefs.linuxSha().first())
@@ -148,6 +164,8 @@ class AppContainer(private val context: Context) {
     }
 
     suspend fun installProot(): String {
+        val deb = File(context.filesDir, "linux/proot.deb")
+        if (copyAsset("proot.deb", deb)) return proot.installFromDebFile(deb)
         val url = prefs.linuxProotUrl().first()
         if (url.isBlank()) return "ссылки на proot нет: укажи её в настройках Linux"
         return proot.installFromDeb(url)

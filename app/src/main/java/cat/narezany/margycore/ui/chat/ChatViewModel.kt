@@ -164,7 +164,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             return
         }
         linuxBusy = true
-        _status.value = "качаю Debian: это надолго, не закрывай приложение"
+        _status.value = "ставлю Debian: это надолго, распаковка идёт в фоне, не закрывай приложение"
         viewModelScope.launch {
             val message = runCatching { app.installLinux() }
                 .getOrElse { "сбой установки: " + (it.message ?: it.toString()) }

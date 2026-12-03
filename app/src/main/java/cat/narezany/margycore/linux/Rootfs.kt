@@ -287,32 +287,50 @@ class RootfsManager(
         baseDir.mkdirs()
         val archive = File(baseDir, "rootfs.tgz")
         val expected = expectedSha256.trim().lowercase()
-        val cached = archive.isFile && (expected.isEmpty() || sha256Hex(archive) == expected)
+        val cached = withContext(Dispatchers.IO) {
+            archive.isFile && (expected.isEmpty() || sha256Hex(archive) == expected)
+        }
         if (!cached) {
             archive.delete()
             val error = downloader.download(url, archive)
             if (error != null) return "скачать не вышло: " + error
-            if (expected.isNotEmpty() && sha256Hex(archive) != expected) {
+            val matches = withContext(Dispatchers.IO) { expected.isEmpty() || sha256Hex(archive) == expected }
+            if (!matches) {
                 archive.delete()
                 return "контрольная сумма не совпала: архив повреждён или подменён"
             }
         }
-        val staging = File(baseDir, "rootfs.new")
-        val report = runCatching { TarGz.unpack(archive, staging) }
-            .getOrElse { return "распаковка не удалась: " + (it.message ?: it.toString()) }
-        deleteRecursively(rootfs)
-        if (!staging.renameTo(rootfs)) return "не удалось подготовить папку rootfs"
-        archive.delete()
-        val bundled = File(rootfs, "bin/libproot")
-        if (bundled.isFile) {
-            runCatching {
-                loader.parentFile?.mkdirs()
-                bundled.copyTo(loader, overwrite = true)
-            }
-        }
-        return "Debian установлен: файлов " + report.files + ", папок " + report.dirs + ", пропущено " + report.skipped
+        return installFromArchive(archive, expected)
     }
 
+    /**
+     * Распаковка уже готового архива (скачанного или вложенного в APK).
+     * Тяжёлая часть всегда на IO: 78 МБ нельзя жевать в главном потоке,
+     * иначе Android покажет «приложение не отвечает».
+     */
+    suspend fun installFromArchive(archive: File, expectedSha256: String = ""): String {
+        val expected = expectedSha256.trim().lowercase()
+        if (expected.isNotEmpty()) {
+            val actual = withContext(Dispatchers.IO) { sha256Hex(archive) }
+            if (actual != expected) return "контрольная сумма не совпала: архив повреждён или подменён"
+        }
+        return withContext(Dispatchers.IO) {
+            val staging = File(baseDir, "rootfs.new")
+            val report = runCatching { TarGz.unpack(archive, staging) }
+                .getOrElse { return@withContext "распаковка не удалась: " + (it.message ?: it.toString()) }
+            deleteRecursively(rootfs)
+            if (!staging.renameTo(rootfs)) return@withContext "не удалось подготовить папку rootfs"
+            archive.delete()
+            val bundled = File(rootfs, "bin/libproot")
+            if (bundled.isFile) {
+                runCatching {
+                    loader.parentFile?.mkdirs()
+                    bundled.copyTo(loader, overwrite = true)
+                }
+            }
+            "Debian установлен: файлов " + report.files + ", папок " + report.dirs + ", пропущено " + report.skipped
+        }
+    }
     fun uninstall() {
         deleteRecursively(rootfs)
         File(baseDir, "rootfs.tgz").delete()

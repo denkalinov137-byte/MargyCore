@@ -29,31 +29,34 @@ class ProotInstaller(
             }
         }
 
-        val payload = File(baseDir, "proot-data.tar")
-        if (!Deb.extractData(deb, payload)) return "в .deb нет data.tar: это точно пакет proot?"
-        val staging = File(baseDir, "proot.new")
-        val report = runCatching { TarGz.unpack(payload, staging) }.getOrElse {
-            return "распаковать proot не вышло: " + (it.message ?: it.toString())
-        }
-        val binary = staging.walkTopDown().firstOrNull { file ->
-            file.isFile && file.name == "proot" && file.parentFile?.name == "bin"
-        } ?: return "в пакете нет bin/proot"
-
-        loader.parentFile?.mkdirs()
-        binary.copyTo(loader, overwrite = true)
-        loader.setExecutable(true, false)
-
-        val libDir = File(baseDir, "lib").apply { mkdirs() }
-        staging.walkTopDown().filter { file -> file.isFile && file.name.endsWith(".so") }.forEach { lib ->
-            runCatching { lib.copyTo(File(libDir, lib.name), overwrite = true) }
-        }
-
-        deleteRecursively(staging)
-        payload.delete()
-        deb.delete()
-        return "proot установлен: " + loader.absolutePath + " (файлов " + report.files + ")"
+        return installFromDebFile(deb)
     }
 
+    /** Установка из уже готового .deb (скачанного или вложенного в APK). */
+    suspend fun installFromDebFile(deb: File): String {
+        val payload = File(baseDir, "proot-data.tar")
+        return withContext(Dispatchers.IO) {
+            if (!Deb.extractData(deb, payload)) return@withContext "в .deb нет data.tar: это точно пакет proot?"
+            val staging = File(baseDir, "proot.new")
+            val report = runCatching { TarGz.unpack(payload, staging) }.getOrElse {
+                return@withContext "распаковать proot не вышло: " + (it.message ?: it.toString())
+            }
+            val binary = staging.walkTopDown().firstOrNull { file ->
+                file.isFile && file.name == "proot" && file.parentFile?.name == "bin"
+            } ?: return@withContext "в пакете нет bin/proot"
+            loader.parentFile?.mkdirs()
+            binary.copyTo(loader, overwrite = true)
+            loader.setExecutable(true, false)
+            val libDir = File(baseDir, "lib").apply { mkdirs() }
+            staging.walkTopDown().filter { file -> file.isFile && file.name.endsWith(".so") }.forEach { lib ->
+                runCatching { lib.copyTo(File(libDir, lib.name), overwrite = true) }
+            }
+            deleteRecursively(staging)
+            payload.delete()
+            deb.delete()
+            "proot установлен: " + loader.absolutePath + " (файлов " + report.files + ")"
+        }
+    }
     fun uninstall() {
         loader.delete()
         File(baseDir, "proot.deb").delete()
