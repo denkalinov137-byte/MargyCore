@@ -58,6 +58,7 @@ object TarGz {
                 val rawName = pendingName ?: text(header, 0, 100)
                 pendingName = null
                 val size = octal(header, 124, 12)
+                val mode = octal(header, 100, 8)
                 val type = header[156].toInt().toChar()
                 if (type == 'L') {
                     val payload = ByteArray(size.toInt())
@@ -76,7 +77,25 @@ object TarGz {
                 when (type) {
                     '5' -> {
                         output.mkdirs()
+                        if (mode and 0b001000000L != 0L) output.setExecutable(true, false)
                         dirs += 1
+                    }
+                    '1' -> {
+                        val linkRel = safePath(text(header, 157, 100))
+                        if (linkRel == null) {
+                            skipped += 1
+                        } else {
+                            val made = runCatching {
+                                output.parentFile?.mkdirs()
+                                if (output.exists()) output.delete()
+                                java.nio.file.Files.createLink(output.toPath(), File(target, linkRel).toPath())
+                            }.isSuccess
+                            if (made) files += 1 else skipped += 1
+                        }
+                    }
+                    '3', '4', '6' -> {
+                        skip(stream, pad(size))
+                        skipped += 1
                     }
                     '2' -> {
                         val payload = ByteArray(size.toInt().coerceAtMost(4096))
@@ -103,6 +122,7 @@ object TarGz {
                             }
                         }
                         skip(stream, pad(size) - size)
+                        applyMode(output, mode)
                         files += 1
                     }
                 }
@@ -124,6 +144,17 @@ object TarGz {
             gzip -> GZIPInputStream(base)
             xz -> XZInputStream(base)
             else -> base
+        }
+    }
+
+    /** Права из tar: без них бинарники Debian не запустятся. */
+    private fun applyMode(file: File, mode: Long) {
+        val writable = mode and 0b010000000L != 0L
+        val executable = mode and 0b001000000L != 0L || mode and 0b000001000L != 0L || mode and 0b000000001L != 0L
+        runCatching {
+            file.setReadable(true, true)
+            file.setWritable(writable, true)
+            if (executable) file.setExecutable(true, false)
         }
     }
 

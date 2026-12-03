@@ -365,7 +365,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
         OutlinedTextField(
             value = linuxUrl,
             onValueChange = { linuxUrl = it },
-            label = { Text("ссылка на rootfs (tar.gz)") },
+            label = { Text("ссылка на rootfs (.tar.gz или .tar.xz)") },
             placeholder = { Text("https://…/debian-rootfs.tgz") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,

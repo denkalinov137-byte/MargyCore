@@ -28,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -92,6 +93,9 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         refreshSetup()
         loadSessions()
         resumeLastSession()
+        viewModelScope.launch {
+            app.db.providers().observeAll().collect { list -> _needsSetup.value = list.isEmpty() }
+        }
         viewModelScope.launch {
             _swarm.value = app.prefs.swarmEnabled().first()
             val savedLinux = app.prefs.linuxEnabled().first()
