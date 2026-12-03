@@ -182,6 +182,7 @@ class AppContainer(private val context: Context) {
 
         val answer = StringBuilder()
         var failure: String? = null
+        var spent = 0L
         runtime.run(
             TurnRequest(
                 provider = resolved.first,
@@ -195,10 +196,12 @@ class AppContainer(private val context: Context) {
             when (event) {
                 is AgentEvent.TextDelta -> answer.append(event.text)
                 is AgentEvent.Failed -> failure = event.message
+                is AgentEvent.Usage -> spent += (event.input + event.output).toLong()
                 else -> Unit
             }
         }
 
+        if (spent > 0) prefs.addTokens(slot, spent)
         val text = answer.toString().trim()
         return when {
             text.isNotEmpty() -> text

@@ -426,7 +426,12 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             _queue.update { it + QueuedMessage(ids.incrementAndGet(), text) }
             return
         }
-        val resolved = app.providerFor(AppPrefs.Slot.MAIN)
+        var resolved = app.providerFor(AppPrefs.Slot.MAIN)
+        var fallback = false
+        if (resolved == null) {
+            resolved = app.providerFor(AppPrefs.Slot.WORKER) ?: app.providerFor(AppPrefs.Slot.REVIEWER)
+            fallback = resolved != null
+        }
         if (resolved == null) {
             _needsSetup.value = true
             _status.value = "Сначала добавь провайдера в настройках"
@@ -456,7 +461,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         val assistantId = ids.incrementAndGet()
         append(ChatMessage(id = assistantId, fromUser = false, text = "", streaming = true, turnId = turnId))
         _running.value = true
-        _status.value = null
+        _status.value = if (fallback) "основная модель не настроена: отвечаю запасной" else null
         val state = app.sessionState(session)
         val recorder = app.checkpoints.open(session, turnId, workspace)
         app.checkpoints.note(session, turnId, text)
@@ -568,6 +573,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
                 ),
             )
             app.db.sessions().touch(session, System.currentTimeMillis())
+            app.prefs.addTokens(AppPrefs.Slot.MAIN, (tokens.first + tokens.second).toLong())
         }
         syncSessionUi(session)
         drainQueue()
@@ -622,7 +628,11 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         "budget" -> {
             val value = parsed.args.firstOrNull()?.toLongOrNull() ?: 0L
             app.prefs.setMaxTokens(value.toInt())
-            if (value <= 0L) "лимит токенов снят" else "лимит токенов: " + value + " за сессию"
+            val main = app.prefs.tokens(AppPrefs.Slot.MAIN).first()
+            val worker = app.prefs.tokens(AppPrefs.Slot.WORKER).first()
+            val reviewer = app.prefs.tokens(AppPrefs.Slot.REVIEWER).first()
+            val spent = "израсходовано: основная " + main + ", воркер " + worker + ", ревьюер " + reviewer
+            if (value <= 0L) "лимит токенов снят. " + spent else "лимит токенов: " + value + " за сессию. " + spent
         }
         "status", "model" -> statusText()
         "reset", "new" -> {

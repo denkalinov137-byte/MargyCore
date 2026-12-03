@@ -35,6 +35,9 @@ class AppPrefs(private val context: Context) {
         val LINUX_SHA = stringPreferencesKey("linux_sha")
         val MAX_TOKENS = intPreferencesKey("max_tokens")
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")
+        val TOKENS_MAIN = longPreferencesKey("tokens_main")
+        val TOKENS_WORKER = longPreferencesKey("tokens_worker")
+        val TOKENS_REVIEWER = longPreferencesKey("tokens_reviewer")
     }
 
     data class Role(val providerId: String?, val modelId: String?)
@@ -133,5 +136,22 @@ class AppPrefs(private val context: Context) {
 
     suspend fun setMcpServers(text: String) {
         context.settingsStore.edit { it[Keys.MCP_SERVERS] = text }
+    }
+
+    /** Счёт токенов по ролям: человеку нужен факт, а не ощущение. */
+    fun tokens(slot: Slot): Flow<Long> = context.settingsStore.data.map { it[tokensKey(slot)] ?: 0L }
+
+    suspend fun addTokens(slot: Slot, value: Long) {
+        if (value <= 0) return
+        context.settingsStore.edit { prefs ->
+            val key = tokensKey(slot)
+            prefs[key] = (prefs[key] ?: 0L) + value
+        }
+    }
+
+    private fun tokensKey(slot: Slot): Preferences.Key<Long> = when (slot) {
+        Slot.MAIN -> Keys.TOKENS_MAIN
+        Slot.WORKER -> Keys.TOKENS_WORKER
+        Slot.REVIEWER -> Keys.TOKENS_REVIEWER
     }
 }

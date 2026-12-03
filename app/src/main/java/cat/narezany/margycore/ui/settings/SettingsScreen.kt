@@ -61,6 +61,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     var budgetInput by remember(maxTokens) { mutableStateOf(if (maxTokens > 0) maxTokens.toString() else "") }
     val mcpSaved by container.prefs.mcpServers().collectAsState(initial = "")
     var mcpInput by remember(mcpSaved) { mutableStateOf(mcpSaved) }
+    val spentMain by container.prefs.tokens(AppPrefs.Slot.MAIN).collectAsState(initial = 0L)
+    val spentWorker by container.prefs.tokens(AppPrefs.Slot.WORKER).collectAsState(initial = 0L)
 
     Column(
         modifier = Modifier
@@ -245,6 +247,11 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 message = if (value > 0) "лимит токенов: " + value else "лимит токенов снят"
             }
         }) { Text("Сохранить лимит") }
+        Text(
+            text = "израсходовано: основная " + spentMain + ", воркер " + spentWorker,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Text("MCP-серверы", style = MaterialTheme.typography.titleLarge)
         Text(
