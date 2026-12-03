@@ -437,6 +437,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
             _status.value = "Сначала добавь провайдера в настройках"
             return
         }
+        val provider = resolved
         val budget = app.prefs.maxTokens().first()
         if (budget > 0 && tokenTotal >= budget) {
             _status.value = "лимит токенов исчерпан: " + tokenTotal + " из " + budget + ". Нужен /reset или больше /budget"
@@ -451,7 +452,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
                 sessionId = session,
                 role = "user",
                 content = text,
-                modelId = resolved.second,
+                modelId = provider.second,
                 createdAt = System.currentTimeMillis(),
                 turnId = turnId,
             ),
@@ -496,7 +497,7 @@ class ChatViewModel(private val app: AppContainer) : ViewModel() {
         try {
             runtime.run(
                 TurnRequest(
-                    provider = resolved.first,
+                    provider = provider.first,
                     model = resolved.second,
                     system = systemPrompt(workspace),
                     history = history,
