@@ -63,6 +63,16 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     var mcpInput by remember(mcpSaved) { mutableStateOf(mcpSaved) }
     val spentMain by container.prefs.tokens(AppPrefs.Slot.MAIN).collectAsState(initial = 0L)
     val spentWorker by container.prefs.tokens(AppPrefs.Slot.WORKER).collectAsState(initial = 0L)
+    val models by container.db.models().observeAll().collectAsState(initial = emptyList())
+    val roleWorker by container.prefs.role(AppPrefs.Slot.WORKER).collectAsState(initial = AppPrefs.Role(null, null))
+    val roleReviewer by container.prefs.role(AppPrefs.Slot.REVIEWER).collectAsState(initial = AppPrefs.Role(null, null))
+    var showRoles by remember { mutableStateOf(false) }
+    val rulesSaved by container.prefs.permissionRules().collectAsState(initial = "")
+    val commandsSaved by container.prefs.customCommands().collectAsState(initial = "")
+    val iterationsSaved by container.prefs.maxIterations().collectAsState(initial = 25)
+    var rulesInput by remember(rulesSaved) { mutableStateOf(rulesSaved) }
+    var commandsInput by remember(commandsSaved) { mutableStateOf(commandsSaved) }
+    var iterationsInput by remember(iterationsSaved) { mutableStateOf(iterationsSaved.toString()) }
 
     Column(
         modifier = Modifier
@@ -232,6 +242,68 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             }
         }) { Text("Сохранить папку") }
 
+        Text("Модели по ролям", style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = "основная: " + (role.modelId ?: "не выбрана") + "; воркер: " + (roleWorker.modelId ?: "как основная") + "; ревьюер: " + (roleReviewer.modelId ?: "как воркер"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = { showRoles = true }) { Text("Выбрать модели ролей") }
+
+        Text("Лимит итераций", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(
+            value = iterationsInput,
+            onValueChange = { iterationsInput = it },
+            label = { Text("итераций на ход (1-100)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        OutlinedButton(onClick = {
+            scope.launch {
+                val value = iterationsInput.trim().toIntOrNull() ?: 25
+                container.prefs.setMaxIterations(value)
+                message = "лимит итераций: " + value
+            }
+        }) { Text("Сохранить итерации") }
+
+        Text("Правила прав", style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = "построчно, например: allow shell(git status), ask shell(npm run *), deny shell(rm -rf *)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = rulesInput,
+            onValueChange = { rulesInput = it },
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 6,
+        )
+        OutlinedButton(onClick = {
+            scope.launch {
+                container.prefs.setPermissionRules(rulesInput)
+                message = "правила прав сохранены"
+            }
+        }) { Text("Сохранить правила") }
+
+        Text("Свои команды", style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = "построчно: имя | описание | текст с плейсхолдером ARGUMENTS",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = commandsInput,
+            onValueChange = { commandsInput = it },
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 6,
+        )
+        OutlinedButton(onClick = {
+            scope.launch {
+                container.prefs.setCustomCommands(commandsInput)
+                message = "свои команды сохранены"
+            }
+        }) { Text("Сохранить команды") }
+
         Text("Лимит токенов", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(
             value = budgetInput,
@@ -339,7 +411,54 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(24.dp))
     }
+
+    if (showRoles) {
+        RoleDialog(
+            models = models,
+            onPick = { slot, providerId, modelId ->
+                scope.launch {
+                    container.prefs.setRole(slot, providerId, modelId)
+                    message = "роль " + slot.name + ": " + modelId
+                }
+            },
+            onDismiss = { showRoles = false },
+        )
+    }
 }
 
 private fun slug(value: String): String =
     value.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim(Char(45)).ifBlank { "provider" }
+
+@Composable
+private fun RoleDialog(
+    models: List<ModelEntity>,
+    onPick: (AppPrefs.Slot, String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Модели по ролям") },
+        text = {
+            if (models.isEmpty()) {
+                Text("сначала добавь провайдера и модель")
+            } else {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    models.forEach { model ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = model.modelId,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = { onPick(AppPrefs.Slot.MAIN, model.providerId, model.modelId) }) { Text("осн") }
+                            TextButton(onClick = { onPick(AppPrefs.Slot.WORKER, model.providerId, model.modelId) }) { Text("ворк") }
+                            TextButton(onClick = { onPick(AppPrefs.Slot.REVIEWER, model.providerId, model.modelId) }) { Text("рев") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = onDismiss) { Text("Готово") } },
+    )
+}
