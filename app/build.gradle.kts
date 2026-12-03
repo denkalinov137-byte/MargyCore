@@ -13,7 +13,9 @@ android {
     defaultConfig {
         applicationId = "cat.narezany.margycore"
         minSdk = 26
-        targetSdk = 35
+        // 28 намеренно: Android 10+ запрещает exec из папки приложения, а proot иначе не стартует.
+        // Мы раздаём APK сами, Play не нужен. Вернёмся к 35, когда proot станет нативной библиотекой.
+        targetSdk = 28
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
